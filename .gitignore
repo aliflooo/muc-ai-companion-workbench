@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+out/
+
+# Photos and video stay local; only notes about them are tracked.
+data/*
+!data/README.md
