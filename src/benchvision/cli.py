@@ -47,11 +47,17 @@ def cmd_check(args) -> int:
 
 def cmd_steps(args) -> int:
     """Print a build as a checklist, for taking a labelled photo session."""
-    print(f"Build '{args.build}'. Photo 1 is the empty board, then one photo after each step.\n")
+    print(f"Build '{args.build}'. Take 00.jpg of the empty board, then one photo after each step:\n")
     for number, part in enumerate(expected_parts(args.build), start=1):
         color = f"{part['color']} " if "color" in part else ""
-        where = " and ".join(part["between"])
-        print(f"  {number + 1:2d}. {color}{part['type']}: {where}")
+        where = ", ".join(part["between"])
+        print(f"  {number:02d}.jpg  {color}{part['type']}: {where}")
+    print(
+        "\nHoles are column letter plus row number, such as b10."
+        "\nT and B are the top and bottom pairs of power rails, and the number counts holes"
+        "\nfrom the left. The rail nearer the middle of the board is + on both sides, here."
+        "\nuno:GND1 and uno:GND2 are the two GND pins by 5V; uno:GND3 is the one by D13."
+    )
     return 0
 
 

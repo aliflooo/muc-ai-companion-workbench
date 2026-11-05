@@ -9,10 +9,9 @@ import numpy as np
 
 from . import changes
 from .changes import Blob, Geometry, HoleReader
-from .layout import PITCH, Workspace
+from .layout import BOARD_TOP, PITCH, Workspace
 from .rectify import AlignedFrame, Calibration, MarkersNotFound, Rectifier
 from .state import BoardState, Lead, Part
-from .synth import BOARD_TOP
 
 BLOCKED_AREA_FRACTION = 0.2
 REMOVAL_THRESHOLD = 0.6
@@ -120,7 +119,7 @@ class BenchVision:
             indices, conf = changes.place_two_ended(blob, reader, covered, free)
             confidences = [conf] * len(indices)
         elif type_ == "led":
-            indices, conf = changes.place_led(blob, reader, free, geometry, self.ws.terminals)
+            indices, conf = changes.place_led(blob, reader, free, geometry)
             confidences = [conf] * len(indices)
         elif type_ == "button":
             indices, conf = changes.place_button(blob, reader, free, geometry)
@@ -134,7 +133,7 @@ class BenchVision:
 
     def _place_wire(self, blob, view, free, still_open, geometry) -> tuple[list[int], list[float]]:
         is_uno = np.array([tid.startswith("uno:") for tid in self.reader.ids])
-        context = changes.WireContext(changes._black_mask(view), self.reader, free, still_open, is_uno, geometry)
+        context = changes.WireContext(changes.black_mask(view), self.reader, free, still_open, is_uno, geometry)
         indices, confidences = [], []
         for end in blob.ends:
             index, confidence = changes.locate_wire_end(end, blob, context, indices[0] if indices else None)

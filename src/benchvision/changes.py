@@ -283,7 +283,7 @@ class HoleReader:
         return np.nonzero((distances < radius_px) & free)[0]
 
 
-def _black_mask(view: np.ndarray) -> np.ndarray:
+def black_mask(view: np.ndarray) -> np.ndarray:
     lab = _lab(view)
     chroma = np.hypot(lab[..., 1] - 128, lab[..., 2] - 128)
     return (lab[..., 0] < BLACK_L) & (chroma < BLACK_CHROMA)
@@ -395,7 +395,7 @@ def place_two_ended(blob, reader, changed, free) -> tuple[list[int], float]:
     return [int(first), int(last)], 0.75
 
 
-def place_led(blob, reader, free, geometry, terminals) -> tuple[list[int], float]:
+def place_led(blob, reader, free, geometry) -> tuple[list[int], float]:
     """An LED hides its legs, so use where its base must be: two neighbouring rows under the dome."""
     base = blob.centroid - geometry.lean(blob.centroid, 7.0)
     best, best_distance = [], float("inf")

@@ -7,15 +7,13 @@ lighting and cameras are messier than these drawings.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
-from .layout import PITCH, UNO_HEADERS, UNO_HEIGHT, UNO_PINS, UNO_WIDTH, Workspace
+from .layout import BOARD_TOP, UNO_HEADERS, UNO_HEIGHT, UNO_PINS, UNO_WIDTH, PlacedPart, Workspace
 from .mat import render_mat
 
-BOARD_TOP = 9.5  # breadboard top surface above the mat
 UNO_TOP = 13.0  # top of the Uno's header strips
 HOUSING = 14.0  # height of a Dupont connector
 TEXTURE_PX_PER_MM = 12.0
@@ -32,15 +30,6 @@ COLORS = {  # BGR
 _LEAD = (175, 175, 175)
 _RESISTOR_BODY = (135, 180, 215)
 _BANDS = ((60, 60, 150), (40, 40, 40), (50, 90, 170), (60, 170, 200))
-
-
-@dataclass(frozen=True)
-class PlacedPart:
-    """A part on the synthetic bench, in the same terms as the expected build."""
-
-    type: str
-    between: tuple[str, ...]
-    color: str = "tan"
 
 
 class Camera:
@@ -287,5 +276,3 @@ def true_terminal_image_points(ws: Workspace, camera: Camera) -> dict[str, np.nd
         out[tid] = camera.project(np.array([[t.x, t.y, height]]))[0]
     return out
 
-
-__all__ = ["PITCH", "Camera", "PlacedPart", "SyntheticBench", "overhead_camera", "true_terminal_image_points"]

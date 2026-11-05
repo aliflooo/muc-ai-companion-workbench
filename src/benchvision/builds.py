@@ -6,7 +6,7 @@ and the same format can serve as the plan the guidance agent checks against.
 
 from __future__ import annotations
 
-from .synth import PlacedPart
+from .layout import PlacedPart
 
 BUILDS: dict[str, list[PlacedPart]] = {
     # D13 -> resistor -> LED -> GND

@@ -16,6 +16,7 @@ from functools import cached_property
 
 PITCH = 2.54
 MIL = 0.0254
+BOARD_TOP = 9.5  # breadboard top surface above the mat
 
 # Distance of each row of holes from the outer top rail, in hole pitches.
 _RAIL_Y = {"top_outer": 0, "top_inner": 1, "bottom_inner": 18, "bottom_outer": 19}
@@ -34,6 +35,15 @@ class Terminal:
     y: float
     net: str
     group: str  # "board", "rail" or "uno"
+
+
+@dataclass(frozen=True)
+class PlacedPart:
+    """A part and the terminals it plugs into, as a build step or a known test answer."""
+
+    type: str
+    between: tuple[str, ...]
+    color: str = "tan"
 
 
 @dataclass(frozen=True)

@@ -9,10 +9,10 @@ from PIL import Image
 
 from benchvision.builds import BUILDS, expected_parts
 from benchvision.cli import main
-from benchvision.layout import make_workspace
+from benchvision.layout import PlacedPart, make_workspace
 from benchvision.session import load_image, run_session
 from benchvision.settle import SettleGate
-from benchvision.synth import PlacedPart, SyntheticBench, overhead_camera
+from benchvision.synth import SyntheticBench, overhead_camera
 from benchvision.vision import BenchVision
 
 
@@ -164,7 +164,8 @@ def test_mat_and_steps_commands(tmp_path, capsys):
     assert main(["mat", "--out", str(pdf)]) == 0
     assert pdf.stat().st_size > 1000
     assert main(["steps", "blink"]) == 0
-    assert "uno:D13" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "01.jpg" in output and "uno:D13" in output
 
 
 def test_check_reports_missing_markers(tmp_path, capsys):

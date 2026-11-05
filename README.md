@@ -66,7 +66,7 @@ Keep the environment outside OneDrive, which would otherwise sync thousands of f
 
 | Command | What it does |
 |---|---|
-| `benchvision mat` | Writes the printable marker mat |
+| `benchvision mat` | Writes the printable marker mat (copies are in `docs/`) |
 | `benchvision check PHOTO` | Calibrates on an empty-board photo and draws the grid |
 | `benchvision steps BUILD` | Prints a reference build as a checklist |
 | `benchvision session FOLDER --build BUILD` | Reads step-by-step photos and scores them |

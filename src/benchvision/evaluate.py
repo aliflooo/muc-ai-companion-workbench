@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from .builds import BUILDS, expected_parts
-from .layout import Workspace, make_workspace
+from .layout import PlacedPart, Workspace, make_workspace
 from .state import Part
-from .synth import PlacedPart, SyntheticBench, overhead_camera
+from .synth import SyntheticBench, overhead_camera
 from .vision import BenchVision
 
 

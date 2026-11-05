@@ -16,19 +16,14 @@ If you use a full-size breadboard (63 rows), add `--board full` right after
 
 ## Setup
 
-1. Print the mat:
-
-   ```powershell
-   benchvision mat --out out/mat.pdf
-   ```
-
-   Print `out/mat.pdf` on US Letter at **100% / Actual size**. Measure the bar on the
-   sheet: it should be 50 mm.
+1. Print [mat_half.pdf](mat_half.pdf), or [mat_full.pdf](mat_full.pdf) for a full-size
+   board, on US Letter at **100% / Actual size**. Measure the bar on the sheet: it should
+   be 50 mm. `benchvision mat` regenerates these.
 2. Tape the sheet to the desk.
 3. Put the Uno on its outline with the USB port to the left, and the breadboard on its
    outline with row 1 on the left. A few millimetres off is fine, but rotating the
    board 180 degrees will swap its row numbers.
-4. Point the camera straight down. All eight markers must be in frame.
+4. Point the camera straight down. All the markers must be in frame.
 
 **Camera tips**
 
