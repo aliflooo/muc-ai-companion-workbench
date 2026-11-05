@@ -18,7 +18,10 @@ from .mat import ARUCO_DICT
 
 MIN_MARKERS = 2
 UNO_MIN_SCORE = 0.3
-BOARD_MIN_MATCH = 0.5
+BOARD_MIN_MATCH = 0.9
+EDGE_ROW_MIN_MATCH = 0.5
+SEARCH_PADDING_MM = 25.0
+MAX_BELIEVABLE_BOARD_SCALE = 1.1
 MAX_TRACK_SHIFT_PITCHES = 2.0
 
 
@@ -165,6 +168,19 @@ def _hole_centres(response: np.ndarray, points: np.ndarray, affine: np.ndarray, 
     return centroids[1:count][keep]
 
 
+def _end_rows_found(response, points, affine, px_per_mm) -> float:
+    """Worst match fraction of the first and last rows. A low value means off by a row."""
+    centres = _hole_centres(response, points, affine, px_per_mm)
+    if len(centres) == 0:
+        return 0.0
+    predicted = _apply(affine, points)
+    distances = np.linalg.norm(predicted[:, None, :] - centres[None, :, :], axis=2).min(axis=1)
+    near = distances < 0.3 * PITCH * np.linalg.norm(affine[:, 0])
+    first = points[:, 0] <= points[:, 0].min() + 1e-6
+    last = points[:, 0] >= points[:, 0].max() - 1e-6
+    return float(min(near[first].mean(), near[last].mean()))
+
+
 def _refine_grid(response: np.ndarray, points: np.ndarray, affine: np.ndarray, px_per_mm: float):
     """Tighten the fit against individual holes. Returns affine, match fraction, residual."""
     centres = _hole_centres(response, points, affine, px_per_mm)
@@ -266,7 +282,11 @@ class Rectifier:
         """Locate the hole grid and the Uno. The board should be empty, with no hands in view."""
         marker_h, seen = self.marker_homography(frame)
         s = self.px_per_mm
-        flat = cv2.warpPerspective(frame, marker_h, self.view_size, flags=cv2.INTER_LINEAR)
+        # Search a wider canvas, so a board that looks larger than expected stays in view.
+        pad = SEARCH_PADDING_MM * s
+        padded = np.array([[1.0, 0.0, pad], [0.0, 1.0, pad], [0.0, 0.0, 1.0]])
+        canvas = (round(self.view_size[0] + 2 * pad), round(self.view_size[1] + 2 * pad))
+        flat = cv2.warpPerspective(frame, padded @ marker_h, canvas, flags=cv2.INTER_LINEAR)
         response = hole_response(cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY), s)
 
         affine = _search_grid(response, self._grid_points, s)
@@ -277,7 +297,9 @@ class Rectifier:
 
         bx, by = self.ws.board_xy
         target = np.array([[s, 0.0, s * bx], [0.0, s, s * by], [0.0, 0.0, 1.0]])
-        correction = target @ np.linalg.inv(_to_3x3(affine))
+        correction = target @ np.linalg.inv(_to_3x3(affine)) @ padded
+        end_rows = _end_rows_found(response, self._grid_points, affine, s)
+        board_scale = float(np.linalg.norm(affine[:, 0]) / s)
 
         homography = correction @ marker_h
         view = cv2.warpPerspective(frame, homography, self.view_size, flags=cv2.INTER_LINEAR)
@@ -290,6 +312,16 @@ class Rectifier:
                 f"Only {matched:.0%} of the holes matched. Check that the board is empty, "
                 "in focus and lying on its outline, with row 1 on the left."
             )
+        if end_rows < EDGE_ROW_MIN_MATCH:
+            warnings.append(
+                "The first or last row of holes wasn't found, so row numbers may be off by one. "
+                "Check the overlay before trusting any readings."
+            )
+        if board_scale > MAX_BELIEVABLE_BOARD_SCALE:
+            warnings.append(
+                f"The board looks {board_scale:.2f} times its expected size. Either the camera is very "
+                "close or the mat was printed too small: check that its bar measures 50 mm."
+            )
         if uno_score < UNO_MIN_SCORE:
             uno_transform = _nominal_uno(self.ws, s)
             warnings.append("Couldn't find the Uno's headers, so its pins use the outline position.")
@@ -300,7 +332,7 @@ class Rectifier:
             markers_seen=seen,
             holes_matched=matched,
             residual_px=residual,
-            board_scale=float(np.linalg.norm(affine[:, 0]) / s),
+            board_scale=board_scale,
             uno_score=uno_score,
             warnings=warnings,
         )

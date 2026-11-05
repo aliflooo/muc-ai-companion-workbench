@@ -40,15 +40,17 @@ def test_no_change_adds_nothing(bench_setup):
     assert vision.scan()["components"] == []
 
 
-def test_blink_build_reads_correctly_step_by_step(bench_setup):
+def test_blink_build_never_rejects_a_correct_step(bench_setup):
     ws, bench, camera, _ = bench_setup
     vision = fresh_vision(bench_setup)
     parts = BUILDS["blink"]
-    passed = 0
+    statuses = []
     for step, expected in enumerate(expected_parts("blink")):
         vision.observe(bench.render(parts[: step + 1], camera))
-        passed += vision.verify(expected)["status"] == "pass"
-    assert passed >= 3
+        statuses.append(vision.verify(expected)["status"])
+    # Wires ending on the black Uno header may come back unsure, which asks the user.
+    assert "fail" not in statuses
+    assert statuses.count("pass") >= 2
     assert len(vision.scan()["components"]) == 4
 
 

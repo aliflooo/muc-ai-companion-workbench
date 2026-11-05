@@ -355,7 +355,7 @@ def locate_wire_end(end: np.ndarray, blob: Blob, ctx: WireContext, taken: int | 
     if best_score > 0.45:
         runner_up = scored[1][0] if len(scored) > 1 else 0.0
         # Neighbouring terminals score alike along the bar, so the margin matters most.
-        confidence = float(np.clip(0.45 + 2.5 * (best_score - runner_up), 0.3, 0.97))
+        confidence = float(np.clip(0.05 + 2.5 * (best_score - runner_up), 0.2, 0.97))
         return int(best_index), confidence
 
     # No connector visible: a flat jumper, so the end of the blob is the hole.
