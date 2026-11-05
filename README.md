@@ -4,4 +4,81 @@ The vision module of the AI workbench companion (CS 7470, Project 4). It watches
 breadboard and Arduino Uno through an overhead camera and reports which parts are
 plugged into which holes and pins.
 
-Work in progress.
+**Status:** the pipeline runs end to end, but has only been tested on synthetic images.
+Its thresholds and part classifier will need tuning on real photos. See
+[docs/TESTING.md](docs/TESTING.md).
+
+## How it works
+
+1. **Flatten.** Printed ArUco markers on a mat give a top-down view. Calibration on the
+   empty board then fits the hole grid itself, so every hole and pin has a known pixel.
+2. **Wait until it's still.** Analysis runs once each time the picture settles.
+3. **Find what changed.** Each settled view is compared with the previous one, so a new
+   part is understood on its own, however crowded the board is.
+4. **Place the part.** Shape and colour give a rough part type. Holes that stopped being
+   open, plus a model of how tall connectors lean in the camera's view, give its leads.
+5. **Build the netlist.** Breadboard strips and wires are merged into electrical nodes.
+
+## Using it from code
+
+```python
+from benchvision.layout import make_workspace
+from benchvision.vision import BenchVision
+
+vision = BenchVision(make_workspace("half"))
+vision.calibrate(empty_board_frame)
+
+vision.observe(settled_frame)   # call once per settled frame
+vision.scan()                   # everything on the board, as plain JSON
+vision.verify({"type": "wire", "between": ["uno:D13", "b10"], "color": "green"})
+```
+
+`verify` returns `"pass"`, `"fail"` or `"unsure"` with a reason. Holes in the same
+breadboard strip count as the same place, because they're electrically identical.
+`scan` returns:
+
+```json
+{
+  "components": [
+    {"id": "w1", "type": "wire", "type_conf": 0.7, "color": "green",
+     "leads": [{"at": "uno:D13", "conf": 0.9}, {"at": "b10", "conf": 0.8}]}
+  ],
+  "nets": [["b10", "uno:D13"]],
+  "shorts": []
+}
+```
+
+Terminals are named `a1` to `j30` (holes), `T+:3` or `B-:12` (Top and Bottom power
+rails) and `uno:D13` (Arduino pins).
+
+## Setup
+
+```powershell
+python -m venv C:\Users\Jason\.virtualenvs\workbench-vision
+C:\Users\Jason\.virtualenvs\workbench-vision\Scripts\Activate.ps1
+pip install -e ".[dev,heic]"
+pytest
+```
+
+Keep the environment outside OneDrive, which would otherwise sync thousands of files.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `benchvision mat` | Writes the printable marker mat |
+| `benchvision check PHOTO` | Calibrates on an empty-board photo and draws the grid |
+| `benchvision steps BUILD` | Prints a reference build as a checklist |
+| `benchvision session FOLDER --build BUILD` | Reads step-by-step photos and scores them |
+| `benchvision live --source 0` | Watches a camera or video file |
+| `benchvision demo` | Writes a synthetic photo session, no hardware needed |
+| `benchvision selftest` | Measures accuracy on synthetic builds |
+
+## Not built yet
+
+- Hand tracking. For now, motion and large-change checks stand in for it.
+- A trained part detector, to replace the shape and colour rules.
+- Reading a board that's already built when the session starts. This relies on
+  watching changes, so it needs the trained detector.
+- Parts beyond wires, resistors, LEDs and tact switches, such as sensors and pots.
+- Split power rails, found on some full-size boards.
