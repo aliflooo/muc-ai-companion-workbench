@@ -11,41 +11,48 @@ outside OneDrive, at `C:\Users\Jason\.virtualenvs\workbench-vision`, so start wi
 C:\Users\Jason\.virtualenvs\workbench-vision\Scripts\Activate.ps1
 ```
 
-If you use a full-size breadboard (63 rows), add `--board full` right after
-`benchvision` in every command, for example `benchvision --board full mat`.
-
 ## Setup
 
-1. Print [mat_half.pdf](mat_half.pdf), or [mat_full.pdf](mat_full.pdf) for a full-size
-   board, on US Letter at **100% / Actual size**. Measure the bar on the sheet: it should
-   be 50 mm. `benchvision mat` regenerates these.
-2. Tape the sheet to the desk.
-3. Put the Uno on its outline with the USB port to the left, and the breadboard on its
-   outline with row 1 on the left. A few millimetres off is fine, but rotating the
-   board 180 degrees will swap its row numbers.
-4. Point the camera straight down. All the markers must be in frame.
+Nothing needs printing. Put the breadboard and the Uno flat on the desk, wherever
+suits you, and point the camera straight down so that both are completely in frame.
 
 **Camera tips**
 
 - Use a tripod, or rest the phone on something stable. Holding it by hand can work, but
   a fixed camera is what the final system needs, so it's the better test.
+- Fill the frame as far as you can, since more pixels per hole means better readings.
 - Raise the camera and zoom in if you can (2x on a phone is ideal). From a close, wide
   angle, tall parts appear to lean sideways by several holes.
 - Keep the lighting steady and avoid glare on the board.
 - On a webcam, turn off auto-focus and auto-exposure if the software allows it.
 
-## Test 1: does the grid line up? (5 minutes)
+**Tell it about the lens**
 
-This is the go/no-go test. Take one photo of the **empty** board, save it to
+Readings depend on how high the camera is, which can only be worked out from the lens.
+
+- **Phone photos:** nothing to do, because the photo records it. The tools print the
+  angle they used.
+- **Webcams:** look up the horizontal field of view for your model and pass it, as in
+  `benchvision --hfov 70 live`. Without it, a typical 65 degrees is assumed, and a value
+  far from the truth makes readings much worse.
+
+## Test 1: does it find the board? (2 minutes)
+
+This is the go/no-go test. Take one photo of the **empty** board and Uno, save it to
 `data/real/empty.jpg`, then run:
 
 ```powershell
 benchvision check data/real/empty.jpg --out out/check.jpg
 ```
 
-Open `out/check.jpg`. Green circles should sit on every breadboard hole, including the
-power rails, and orange circles on every Uno pin. Look closely at the rails: their
-position varies between breadboard makers, so they're the likeliest to be off.
+Open `out/check.jpg`. Check that:
+
+- Green circles sit on every breadboard hole, including the power rails.
+- Orange circles sit on every Uno pin.
+- The labels `a1`, `j1` and so on match the numbers and letters printed on your board.
+  If row numbers are backwards, everything else will be wrong.
+
+The tool also prints any warnings, such as not finding the Uno.
 
 ## Test 2: a labelled build (20 minutes)
 
@@ -56,7 +63,7 @@ benchvision steps blink
 ```
 
 1. Make a folder, such as `data/real/blink_01`.
-2. Take photo 1 of the empty board. Name it `00.jpg`.
+2. Take a photo of the empty board. Name it `00.jpg`.
 3. Do step 1, move your hands away, and take a photo named `01.jpg`.
 4. Repeat for each step, with no hands in any photo. Don't move the camera if you can
    avoid it.
@@ -80,13 +87,20 @@ which one. The most important question is whether the system lets a wrong part p
 With a webcam connected:
 
 ```powershell
-benchvision live --source 0 --save data/real/live_01
+benchvision --hfov 70 live --source 0 --save data/real/live_01
 ```
 
 Press **c** with the board empty to calibrate, build as normal, and press **q** to
 quit. Each time you pause, it reads the board and prints what changed. `--save` keeps
 those frames so they can be replayed later. It stops when you close it, and prints the
 final scan.
+
+## If it can't find the board
+
+There's a printed mat to fall back on: print [mat_half.pdf](mat_half.pdf) or
+[mat_full.pdf](mat_full.pdf) on US Letter at **100% / Actual size**, put the Uno and board
+on their outlines (USB to the left, row 1 on the left), and add `--mat` to each command,
+as in `benchvision --mat check data/real/empty.jpg`. Use it only if the steps above fail.
 
 ## What to send back
 

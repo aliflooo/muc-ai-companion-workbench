@@ -146,7 +146,7 @@ def test_session_command_scores_a_demo(tmp_path, capsys):
     demo = tmp_path / "demo"
     out = tmp_path / "report"
     assert main(["demo", "--build", "blink", "--out", str(demo), "--fov", "50"]) == 0
-    assert main(["session", str(demo), "--build", "blink", "--out", str(out)]) == 0
+    assert main(["--hfov", "50", "session", str(demo), "--build", "blink", "--out", str(out)]) == 0
     report = json.loads((out / "report.json").read_text())
     assert report["score"]["parts"] == 4
     assert report["score"]["right_nodes"] >= 0.75
@@ -158,7 +158,7 @@ def test_session_rejects_the_wrong_number_of_photos(tmp_path):
     main(["demo", "--build", "blink", "--out", str(demo), "--fov", "50"])
     (demo / "04.jpg").unlink()
     with pytest.raises(ValueError):
-        run_session(demo, make_workspace("half"), "blink", tmp_path / "out")
+        run_session(demo, BenchVision(hfov_deg=50), "blink", tmp_path / "out")
 
 
 def test_mat_and_steps_commands(tmp_path, capsys):
@@ -170,10 +170,17 @@ def test_mat_and_steps_commands(tmp_path, capsys):
     assert "01.jpg" in output and "uno:D13" in output
 
 
-def test_check_reports_missing_markers(tmp_path, capsys):
+def test_check_reports_no_board(tmp_path, capsys):
     photo = tmp_path / "blank.jpg"
     cv2.imwrite(str(photo), np.full((720, 1280, 3), 200, np.uint8))
     assert main(["check", str(photo), "--out", str(tmp_path / "o.jpg")]) == 1
+    assert "hole-like" in capsys.readouterr().out
+
+
+def test_check_with_mat_reports_missing_markers(tmp_path, capsys):
+    photo = tmp_path / "blank.jpg"
+    cv2.imwrite(str(photo), np.full((720, 1280, 3), 200, np.uint8))
+    assert main(["--mat", "check", str(photo), "--out", str(tmp_path / "o.jpg")]) == 1
     assert "markers" in capsys.readouterr().out
 
 

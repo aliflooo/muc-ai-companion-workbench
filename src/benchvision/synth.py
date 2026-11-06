@@ -119,10 +119,13 @@ def _uno_texture() -> np.ndarray:
 
 
 class SyntheticBench:
-    def __init__(self, ws: Workspace, seed: int = 0, desk=(92, 112, 128)):
+    def __init__(self, ws: Workspace, seed: int = 0, desk=(92, 112, 128), show_mat: bool = True, clutter: int = 0, uno_angle_deg: float = 0.0):
         self.ws = ws
         self.rng = np.random.default_rng(seed)
         self.desk = desk
+        self.show_mat = show_mat
+        self.clutter = clutter
+        self.uno_angle_deg = uno_angle_deg
         self.mat = render_mat(ws, TEXTURE_PX_PER_MM)
         self.board = _board_texture(ws)
         self.uno = _uno_texture()
@@ -132,10 +135,11 @@ class SyntheticBench:
         height = UNO_TOP if t.group == "uno" else BOARD_TOP
         return np.array([t.x, t.y, height])
 
-    def _paste_plane(self, image, camera, texture, xy, height):
+    def _paste_plane(self, image, camera, texture, xy, height, angle_deg=0.0):
         s = TEXTURE_PX_PER_MM
         plane = camera.plane_homography(height)
-        placement = np.array([[1 / s, 0, xy[0]], [0, 1 / s, xy[1]], [0, 0, 1.0]])
+        c, n = math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg))
+        placement = np.array([[c / s, -n / s, xy[0]], [n / s, c / s, xy[1]], [0, 0, 1.0]])
         size = (image.shape[1], image.shape[0])
         warped = cv2.warpPerspective(texture, plane @ placement, size, flags=cv2.INTER_AREA)
         mask = cv2.warpPerspective(np.full(texture.shape[:2], 255, np.uint8), plane @ placement, size)
@@ -236,14 +240,21 @@ class SyntheticBench:
     def render(self, parts: list[PlacedPart], camera: Camera, lighting_seed: int | None = None) -> np.ndarray:
         rng = np.random.default_rng(lighting_seed if lighting_seed is not None else self.rng.integers(1 << 31))
         image = np.full((camera.height, camera.width, 3), self.desk, np.uint8)
-        self._paste_plane(image, camera, self.mat, (0, 0), 0.0)
+        clutter_rng = np.random.default_rng(99)
+        for _ in range(self.clutter):
+            # Dark odds and ends on the desk, some of them about the size of a hole.
+            center = (int(clutter_rng.integers(camera.width)), int(clutter_rng.integers(camera.height)))
+            radius = int(clutter_rng.integers(3, 14))
+            cv2.circle(image, center, radius, tuple(int(v) for v in clutter_rng.integers(15, 60, 3)), -1, cv2.LINE_AA)
+        if self.show_mat:
+            self._paste_plane(image, camera, self.mat, (0, 0), 0.0)
 
         for xy, size, top in ((self.ws.uno_xy, (UNO_WIDTH, UNO_HEIGHT), UNO_TOP), (self.ws.board_xy, (self.ws.board.width, self.ws.board.height), BOARD_TOP)):
             quad = np.array([[xy[0] + 1, xy[1] + 1, 0], [xy[0] + size[0] + 2, xy[1] + 1, 0],
                              [xy[0] + size[0] + 2, xy[1] + size[1] + 2, 0], [xy[0] + 1, xy[1] + size[1] + 2, 0]])
             points = camera.project(quad).astype(np.int32)
             self._shadow(image, camera, lambda m: cv2.fillConvexPoly(m, points, 1.0, cv2.LINE_AA), strength=0.3, blur_mm=1.5)
-        self._paste_plane(image, camera, self.uno, self.ws.uno_xy, UNO_TOP)
+        self._paste_plane(image, camera, self.uno, self.ws.uno_xy, UNO_TOP, self.uno_angle_deg)
         self._paste_plane(image, camera, self.board, self.ws.board_xy, BOARD_TOP)
 
         drawers = {"wire": self._draw_wire, "resistor": self._draw_resistor, "led": self._draw_led, "button": self._draw_button}

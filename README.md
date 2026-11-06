@@ -10,11 +10,13 @@ Its thresholds and part classifier will need tuning on real photos. See
 
 ## How it works
 
-1. **Flatten.** Printed ArUco markers on a mat give a top-down view. Calibration on the
-   empty board then fits the hole grid itself, so every hole and pin has a known pixel.
+1. **Find the board.** A breadboard is a few hundred identical holes on an exact 2.54 mm
+   grid, so it serves as its own calibration target. From an empty-board frame, the
+   module works out the board's size, its rail layout, which end is row 1 (from where the
+   printed numbers sit), and the position of the Uno. Nothing needs printing.
 2. **Wait until it's still.** Analysis runs once each time the picture settles.
-3. **Find what changed.** Each settled view is compared with the previous one, so a new
-   part is understood on its own, however crowded the board is.
+3. **Find what changed.** Each settled view is flattened and compared with the previous
+   one, so a new part is understood on its own, however crowded the board is.
 4. **Place the part.** Shape and colour give a rough part type. Holes that stopped being
    open, plus a model of how tall connectors lean in the camera's view, give its leads.
 5. **Build the netlist.** Breadboard strips and wires are merged into electrical nodes.
@@ -22,10 +24,9 @@ Its thresholds and part classifier will need tuning on real photos. See
 ## Using it from code
 
 ```python
-from benchvision.layout import make_workspace
 from benchvision.vision import BenchVision
 
-vision = BenchVision(make_workspace("half"))
+vision = BenchVision(hfov_deg=70)   # the camera's horizontal angle of view
 vision.calibrate(empty_board_frame)
 
 vision.observe(settled_frame)   # call once per settled frame
@@ -66,13 +67,17 @@ Keep the environment outside OneDrive, which would otherwise sync thousands of f
 
 | Command | What it does |
 |---|---|
-| `benchvision mat` | Writes the printable marker mat (copies are in `docs/`) |
-| `benchvision check PHOTO` | Calibrates on an empty-board photo and draws the grid |
+| `benchvision check PHOTO` | Finds the board in an empty-board photo and draws the grid |
 | `benchvision steps BUILD` | Prints a reference build as a checklist |
 | `benchvision session FOLDER --build BUILD` | Reads step-by-step photos and scores them |
 | `benchvision live --source 0` | Watches a camera or video file |
 | `benchvision demo` | Writes a synthetic photo session, no hardware needed |
 | `benchvision selftest` | Measures accuracy on synthetic builds |
+| `benchvision mat` | Writes the optional printed mat (copies are in `docs/`) |
+
+Options go before the command: `--hfov` sets the camera's angle of view, which phone
+photos otherwise supply themselves, `--board half|full` overrides the detected size, and
+`--mat` uses the printed mat as a fallback.
 
 ## Not built yet
 
@@ -82,3 +87,5 @@ Keep the environment outside OneDrive, which would otherwise sync thousands of f
   watching changes, so it needs the trained detector.
 - Parts beyond wires, resistors, LEDs and tact switches, such as sensors and pots.
 - Split power rails, found on some full-size boards.
+- Working out the lens by itself. A wrong angle of view hurts accuracy, and for now it
+  comes from the photo or from `--hfov`.

@@ -1,7 +1,7 @@
-"""Physical layout of the bench: breadboard, Arduino Uno and printed mat.
+"""Physical layout of the bench: breadboard, Arduino Uno and optional printed mat.
 
-All lengths are in millimetres. The mat frame has its origin at the mat's top-left
-corner, x to the right and y down, as seen from above with the Uno on the left.
+All lengths are in millimetres. The workspace frame has x to the right and y down, as
+seen from above with row 1 of the board on the left.
 
 Terminal names:
   a1 ... j30     breadboard holes (row 1 on the left, column j on top)
@@ -18,17 +18,15 @@ PITCH = 2.54
 MIL = 0.0254
 BOARD_TOP = 9.5  # breadboard top surface above the mat
 
-# Distance of each row of holes from the outer top rail, in hole pitches.
-_RAIL_Y = {"top_outer": 0, "top_inner": 1, "bottom_inner": 18, "bottom_outer": 19}
-_COLUMN_Y = {"j": 4, "i": 5, "h": 6, "g": 7, "f": 8, "e": 11, "d": 12, "c": 13, "b": 14, "a": 15}
-_SPAN_Y = 19
+# Distance of each column from column j, in hole pitches. A 0.3 inch DIP chip straddles e and f.
+COLUMN_OFFSETS = {"j": 0, "i": 1, "h": 2, "g": 3, "f": 4, "e": 7, "d": 8, "c": 9, "b": 10, "a": 11}
 
 COLUMNS = "abcdefghij"
 
 
 @dataclass(frozen=True)
 class Terminal:
-    """A hole or pin something can be plugged into. x and y are in mat mm."""
+    """A hole or pin something can be plugged into. x and y are in workspace mm."""
 
     id: str
     x: float
@@ -48,28 +46,30 @@ class PlacedPart:
 
 @dataclass(frozen=True)
 class BoardSpec:
-    """A solderless breadboard. Clones vary, so check these against a real photo."""
+    """A solderless breadboard. Without a mat, the rail fields are measured from the image."""
 
     name: str
     rows: int
     width: float
     height: float
     rail_holes: int
-    rail_first_row: int
+    rail_first_row: float
+    rail_gap: float = 3.0  # pitches between the outermost column and the nearest rail
     top_rail: tuple[str, str] = ("-", "+")  # polarity of (outer, inner)
     bottom_rail: tuple[str, str] = ("+", "-")  # polarity of (inner, outer)
 
     @property
     def origin(self) -> tuple[float, float]:
-        """Position of hole row 1 / outer top rail, relative to the board's corner."""
-        return (self.width - (self.rows - 1) * PITCH) / 2, (self.height - _SPAN_Y * PITCH) / 2
+        """Position of hole j1, relative to the board's corner. The grid is centred on the board."""
+        span = COLUMN_OFFSETS["a"] * PITCH
+        return (self.width - (self.rows - 1) * PITCH) / 2, (self.height - span) / 2
 
     def hole_xy(self, column: str, row: float) -> tuple[float, float]:
         """Position of a main-grid hole relative to the board's corner."""
         ox, oy = self.origin
-        return ox + (row - 1) * PITCH, oy + _COLUMN_Y[column] * PITCH
+        return ox + (row - 1) * PITCH, oy + COLUMN_OFFSETS[column] * PITCH
 
-    def rail_row(self, index: int) -> int:
+    def rail_row(self, index: int) -> float:
         """Row that a rail hole lines up with. Rail holes come in fives with a gap."""
         return self.rail_first_row + (index - 1) + (index - 1) // 5
 
@@ -82,11 +82,12 @@ class BoardSpec:
                 side = "a-e" if column in "abcde" else "f-j"
                 out[f"{column}{row}"] = (x, y, f"row{row}:{side}", "board")
         ox, oy = self.origin
+        last = COLUMN_OFFSETS["a"]
         rails = [
-            ("T", self.top_rail[0], _RAIL_Y["top_outer"]),
-            ("T", self.top_rail[1], _RAIL_Y["top_inner"]),
-            ("B", self.bottom_rail[0], _RAIL_Y["bottom_inner"]),
-            ("B", self.bottom_rail[1], _RAIL_Y["bottom_outer"]),
+            ("T", self.top_rail[0], -self.rail_gap - 1),
+            ("T", self.top_rail[1], -self.rail_gap),
+            ("B", self.bottom_rail[0], last + self.rail_gap),
+            ("B", self.bottom_rail[1], last + self.rail_gap + 1),
         ]
         for side, polarity, y_pitches in rails:
             for index in range(1, self.rail_holes + 1):

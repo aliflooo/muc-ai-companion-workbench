@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import cv2
@@ -11,7 +12,6 @@ from PIL import Image, ImageOps
 
 from .builds import BUILDS, expected_parts
 from .evaluate import Score, score_step
-from .layout import Workspace
 from .vision import BenchVision
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".heic", ".heif", ".webp"}
@@ -37,6 +37,16 @@ def load_image(path: Path) -> np.ndarray:
     return bgr
 
 
+def photo_hfov(path: Path) -> float | None:
+    """The lens angle along a photo's long edge, if the camera recorded it."""
+    with Image.open(path) as image:
+        focal_35mm = image.getexif().get_ifd(0x8769).get(0xA405)
+    if not focal_35mm:
+        return None
+    # A 35 mm-equivalent focal length is defined against a frame 36 mm wide.
+    return math.degrees(2 * math.atan(18.0 / float(focal_35mm)))
+
+
 def session_images(folder: Path) -> list[Path]:
     """The folder's photos in name order. The first must show the empty board."""
     return sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGE_SUFFIXES)
@@ -47,14 +57,15 @@ def calibration_report(vision: BenchVision, calibration) -> dict:
         "markers_seen": calibration.markers_seen,
         "holes_matched": round(calibration.holes_matched, 3),
         "grid_error_px": round(calibration.residual_px, 2),
-        "board_scale": round(calibration.board_scale, 3),
+        "board": vision.ws.board.name,
+        "row_1_confident": calibration.orientation_confident,
         "camera_height_mm": round(vision.camera_height_mm),
         "uno_score": round(calibration.uno_score, 3),
         "warnings": calibration.warnings,
     }
 
 
-def run_session(folder: Path, ws: Workspace, build: str | None, out: Path) -> dict:
+def run_session(folder: Path, vision: BenchVision, build: str | None, out: Path) -> dict:
     """Calibrate on the first photo, then read each later photo as one step.
 
     With a build name, each photo is scored against that build's matching step.
@@ -64,8 +75,8 @@ def run_session(folder: Path, ws: Workspace, build: str | None, out: Path) -> di
     if not images:
         raise FileNotFoundError(f"No photos in {folder}")
     out.mkdir(parents=True, exist_ok=True)
-    vision = BenchVision(ws)
     calibration = vision.calibrate(load_image(images[0]))
+    ws = vision.ws
     cv2.imwrite(str(out / "00_calibration.jpg"), vision.overlay())
 
     parts = BUILDS[build] if build else None

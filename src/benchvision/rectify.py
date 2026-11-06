@@ -39,6 +39,8 @@ class Calibration:
     board_scale: float  # board size relative to the mat, 1.0 means no parallax
     uno_score: float
     warnings: list[str] = field(default_factory=list)
+    camera_height_mm: float | None = None  # known directly when there's no mat
+    orientation_confident: bool = True
 
 
 @dataclass
@@ -49,6 +51,7 @@ class AlignedFrame:
     markers_seen: int
     shift_px: float  # correction applied by registering against the reference
     tracking_ok: bool
+    camera_height_mm: float | None = None
 
 
 def hole_response(gray: np.ndarray, px_per_mm: float) -> np.ndarray:

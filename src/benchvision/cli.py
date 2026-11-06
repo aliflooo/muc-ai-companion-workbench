@@ -15,14 +15,25 @@ from .evaluate import run_synthetic
 from .layout import make_workspace
 from .mat import write_mat_pdf
 from .rectify import MarkersNotFound
-from .session import calibration_report, load_image, run_session
+from .session import calibration_report, load_image, photo_hfov, run_session, session_images
 from .settle import SettleGate
+from .gridfind import DEFAULT_HFOV_DEG
 from .synth import SyntheticBench, overhead_camera
 from .vision import BenchVision
 
 
+def make_vision(args, photo: Path | None = None) -> BenchVision:
+    """No mat unless asked. The lens comes from --hfov, then the photo itself, then a typical value."""
+    if args.mat:
+        return BenchVision(make_workspace(args.board or "half"))
+    hfov = args.hfov or (photo_hfov(photo) if photo else None) or DEFAULT_HFOV_DEG
+    if not args.hfov and photo:
+        print(f"Lens angle: {hfov:.0f} degrees ({'from the photo' if photo_hfov(photo) else 'a typical value, not recorded in the photo'})")
+    return BenchVision(board=args.board, hfov_deg=hfov)
+
+
 def cmd_mat(args) -> int:
-    ws = make_workspace(args.board)
+    ws = make_workspace(args.board or "half")
     write_mat_pdf(ws, Path(args.out))
     print(f"Wrote {args.out}. Print it at 100% / Actual size, on US Letter, landscape.")
     return 0
@@ -30,8 +41,7 @@ def cmd_mat(args) -> int:
 
 def cmd_check(args) -> int:
     """Calibrate on one photo of the empty board and draw the grid over it."""
-    ws = make_workspace(args.board)
-    vision = BenchVision(ws)
+    vision = make_vision(args, Path(args.photo))
     try:
         calibration = vision.calibrate(load_image(Path(args.photo)))
     except MarkersNotFound as error:
@@ -62,9 +72,10 @@ def cmd_steps(args) -> int:
 
 
 def cmd_session(args) -> int:
-    ws = make_workspace(args.board)
+    images = session_images(Path(args.folder))
+    vision = make_vision(args, images[0] if images else None)
     out = Path(args.out) if args.out else Path("out") / Path(args.folder).name
-    report = run_session(Path(args.folder), ws, args.build, out)
+    report = run_session(Path(args.folder), vision, args.build, out)
     print(json.dumps(report["calibration"], indent=2))
     for number, step in enumerate(report["steps"], start=1):
         added = [f"{p['type']} {[lead['at'] for lead in p['leads']]}" for p in step["added"]]
@@ -79,8 +90,8 @@ def cmd_session(args) -> int:
 
 def cmd_demo(args) -> int:
     """Write a synthetic photo session, to try the tools without any hardware."""
-    ws = make_workspace(args.board)
-    bench = SyntheticBench(ws, seed=args.seed)
+    ws = make_workspace(args.board or "half")
+    bench = SyntheticBench(ws, seed=args.seed, show_mat=args.mat)
     camera = overhead_camera(ws, hfov_deg=args.fov)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -93,7 +104,7 @@ def cmd_demo(args) -> int:
 
 def cmd_selftest(args) -> int:
     """Measure the pipeline on synthetic builds. A logic check, not a real-world accuracy figure."""
-    for name, summary, misses in run_synthetic(args.board):
+    for name, summary, misses in run_synthetic(args.board or "half", use_mat=args.mat):
         print(f"\n{name}")
         print(json.dumps(summary, indent=2), flush=True)
         for miss in misses:
@@ -113,8 +124,7 @@ def cmd_live(args) -> int:
     fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
     is_file = not isinstance(source, int)
 
-    ws = make_workspace(args.board)
-    vision = BenchVision(ws)
+    vision = make_vision(args)
     gate = SettleGate()
     save_dir = Path(args.save) if args.save else None
     if save_dir:
@@ -174,10 +184,12 @@ def cmd_live(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="benchvision", description=__doc__)
-    parser.add_argument("--board", choices=["half", "full"], default="half", help="breadboard size")
+    parser.add_argument("--board", choices=["half", "full"], help="breadboard size, if detection gets it wrong")
+    parser.add_argument("--hfov", type=float, help="camera's angle of view along its long edge, in degrees")
+    parser.add_argument("--mat", action="store_true", help="use the printed marker mat")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    p = commands.add_parser("mat", help="write the printable marker mat")
+    p = commands.add_parser("mat", help="write the printable marker mat, an optional fallback")
     p.add_argument("--out", default="out/mat.pdf")
     p.set_defaults(run=cmd_mat)
 

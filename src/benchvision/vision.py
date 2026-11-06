@@ -9,6 +9,7 @@ import numpy as np
 
 from . import changes
 from .changes import Blob, Geometry, HoleReader
+from .gridfind import DEFAULT_HFOV_DEG, GridRectifier
 from .layout import BOARD_TOP, PITCH, Workspace
 from .rectify import AlignedFrame, Calibration, MarkersNotFound, Rectifier
 from .state import BoardState, Lead, Part
@@ -30,11 +31,24 @@ class Observation:
 
 
 class BenchVision:
-    def __init__(self, ws: Workspace, px_per_mm: float = 10.0) -> None:
+    """Reads the board from a camera feed.
+
+    With no arguments it needs no mat: the board and Uno are found wherever they are. Pass
+    a Workspace to use the printed mat instead, or `board` ("half" or "full") to skip
+    detecting the board's size.
+    """
+
+    def __init__(
+        self,
+        ws: Workspace | None = None,
+        px_per_mm: float = 10.0,
+        board: str | None = None,
+        hfov_deg: float = DEFAULT_HFOV_DEG,
+    ) -> None:
         self.ws = ws
         self.px_per_mm = px_per_mm
-        self.rectifier = Rectifier(ws, px_per_mm)
-        self.state = BoardState(ws)
+        self.rectifier = Rectifier(ws, px_per_mm) if ws is not None else GridRectifier(px_per_mm, board, hfov_deg)
+        self.state = BoardState(ws) if ws is not None else None
         self.reader: HoleReader | None = None
         self.baseline: np.ndarray | None = None
         self.previous: np.ndarray | None = None
@@ -44,6 +58,7 @@ class BenchVision:
 
     def calibrate(self, empty_board_frame: np.ndarray) -> Calibration:
         calibration = self.rectifier.calibrate(empty_board_frame)
+        self.ws = self.rectifier.ws
         self.reader = HoleReader(self.rectifier.terminal_positions(), self.px_per_mm)
         self.marker_mask = self.rectifier.marker_mask()
         aligned = self.rectifier.align(empty_board_frame)
@@ -51,8 +66,10 @@ class BenchVision:
         self.previous = aligned.view
         self.last = aligned
         self.state = BoardState(self.ws)
+        if calibration.camera_height_mm is not None:
+            self.camera_height_mm = calibration.camera_height_mm
         # How much larger the board looks than the mat reveals how close the camera is.
-        if calibration.board_scale > 1.005:
+        elif calibration.board_scale > 1.005:
             self.camera_height_mm = float(
                 np.clip(BOARD_TOP * calibration.board_scale / (calibration.board_scale - 1) - BOARD_TOP, 80, 3000)
             )
@@ -75,7 +92,7 @@ class BenchVision:
         blobs = changes.find_blobs(mask, aligned.view, self.px_per_mm)
         blobs = changes.merge_pieces(blobs, aligned.view, self.px_per_mm)
         observation = Observation()
-        geometry = Geometry(aligned.nadir, self.camera_height_mm)
+        geometry = Geometry(aligned.nadir, aligned.camera_height_mm or self.camera_height_mm)
         covered, still_open = self.reader.compare(self.previous, aligned.view)
         for blob in blobs:
             fraction = changes.removal_fraction(blob, aligned.view, self.baseline, self.px_per_mm)
@@ -161,6 +178,12 @@ class BenchVision:
         for tid, point in positions.items():
             color = (0, 170, 255) if tid.startswith("uno:") else (0, 200, 0)
             cv2.circle(canvas, tuple(np.round(point).astype(int)), max(2, round(pitch_px * 0.14)), color, 1, cv2.LINE_AA)
+        rows = self.ws.board.rows
+        for tid in ("a1", "j1", f"a{rows}", f"j{rows}", "uno:D13", "uno:A0", "uno:5V"):
+            if tid in positions:
+                x, y = np.round(positions[tid]).astype(int)
+                for color, thickness in (((255, 255, 255), 4), ((0, 0, 0), 1)):
+                    cv2.putText(canvas, tid, (int(x) + 8, int(y) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, thickness, cv2.LINE_AA)
         for part in self.state.parts.values():
             points = [positions[lead.at] for lead in part.leads]
             for a, b in zip(points, points[1:]):

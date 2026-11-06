@@ -97,12 +97,20 @@ def one_row_off(ws: Workspace, part: PlacedPart, occupied: set[str]) -> PlacedPa
     return None
 
 
-def run_build(ws: Workspace, build: str, camera, seed: int = 3, test_wrong: bool = False) -> Score:
+def run_build(
+    ws: Workspace,
+    build: str,
+    camera,
+    seed: int = 3,
+    test_wrong: bool = False,
+    use_mat: bool = False,
+    assumed_hfov: float = 65.0,
+) -> Score:
     """Build it step by step. Optionally try a misplaced version of each step first."""
     parts = BUILDS[build]
     expected = expected_parts(build)
-    bench = SyntheticBench(ws, seed=seed)
-    vision = BenchVision(ws)
+    bench = SyntheticBench(ws, seed=seed, show_mat=use_mat)
+    vision = BenchVision(ws) if use_mat else BenchVision(hfov_deg=assumed_hfov)
     vision.calibrate(bench.render([], camera))
     score = Score()
     for step, part in enumerate(parts):
@@ -134,12 +142,20 @@ SYNTHETIC_CAMERAS = {
 }
 
 
-def run_synthetic(board: str = "half", builds: Iterable[str] | None = None, test_wrong: bool = True):
+def run_synthetic(
+    board: str = "half",
+    builds: Iterable[str] | None = None,
+    test_wrong: bool = True,
+    use_mat: bool = False,
+    cameras: dict | None = None,
+):
     """Every build on every synthetic camera. Yields (camera name, summary, misses) as it goes."""
     ws = make_workspace(board)
-    for name, setup in SYNTHETIC_CAMERAS.items():
+    for name, setup in (cameras or SYNTHETIC_CAMERAS).items():
+        setup = dict(setup)
+        assumed_hfov = setup.pop("assumed_hfov", setup.get("hfov_deg", 65.0))
         total = Score()
         camera = overhead_camera(ws, **setup)
         for build in builds or BUILDS:
-            total.add(run_build(ws, build, camera, test_wrong=test_wrong))
+            total.add(run_build(ws, build, camera, test_wrong=test_wrong, use_mat=use_mat, assumed_hfov=assumed_hfov))
         yield name, total.summary(), total.misses
