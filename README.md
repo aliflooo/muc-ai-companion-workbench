@@ -4,9 +4,10 @@ The vision module of the AI workbench companion (CS 7470, Project 4). It watches
 breadboard and Arduino Uno through an overhead camera and reports which parts are
 plugged into which holes and pins.
 
-**Status:** the pipeline runs end to end, but has only been tested on synthetic images.
-Its thresholds and part classifier will need tuning on real photos. See
-[docs/TESTING.md](docs/TESTING.md).
+**Status:** finding the board and Uno works on real photos, including at webcam
+resolution. Reading parts has been tried on one hand-held photo session, which read
+poorly because the camera moved between shots; a fixed-camera test is next. The live
+webcam view (`benchvision live`) is ready to try. See [docs/TESTING.md](docs/TESTING.md).
 
 ## How it works
 
@@ -65,6 +66,17 @@ pytest
 
 Keep the environment outside OneDrive, which would otherwise sync thousands of files.
 
+## Live view
+
+`benchvision live` opens a window with the camera picture, the board and parts drawn over
+it, and a side panel listing what's on the board. It calibrates on the empty board by
+itself, then reads the board each time the picture goes still. With `--build`, it ticks
+off that build's steps. After every reading it rewrites `out/live/state.json`, which other
+programs can read. Keys and setup are in [docs/TESTING.md](docs/TESTING.md#test-4-live-webcam).
+
+From code, `benchvision.live.LiveSession` does the same without a window: pass it frames
+with `feed(frame, timestamp)`, and read `session.view` or `session.state_json()`.
+
 ## Commands
 
 | Command | What it does |
@@ -72,7 +84,8 @@ Keep the environment outside OneDrive, which would otherwise sync thousands of f
 | `benchvision check PHOTO` | Finds the board in an empty-board photo and draws the grid |
 | `benchvision steps BUILD` | Prints a reference build as a checklist |
 | `benchvision session FOLDER --build BUILD` | Reads step-by-step photos and scores them |
-| `benchvision live --source 0` | Watches a camera or video file |
+| `benchvision cameras` | Lists the cameras, with a picture from each |
+| `benchvision live --source 1 --build blink` | Live view: watches a webcam and shows what's on the board |
 | `benchvision demo` | Writes a synthetic photo session, no hardware needed |
 | `benchvision selftest` | Measures accuracy on synthetic builds |
 | `benchvision mat` | Writes the optional printed mat (copies are in `docs/`) |

@@ -1,8 +1,8 @@
 # Testing on real hardware
 
-So far the pipeline has only seen synthetic images. These tests find out what changes
-with a real board, real parts and a real camera. They go from quick to thorough, and
-each one is useful on its own.
+These tests find out how the pipeline does with a real board, real parts and a real
+camera. They go from quick to thorough, and each one is useful on its own. Test 4 is the
+live webcam view.
 
 Everything below runs from the `workbench-vision` folder. The Python environment lives
 outside OneDrive, at `C:\Users\Jason\.virtualenvs\workbench-vision`, so start with:
@@ -26,7 +26,7 @@ suits you, and point the camera straight down so that both are completely in fra
 - Raise the camera and zoom in if you can (2x on a phone is ideal). From a close, wide
   angle, tall parts appear to lean sideways by several holes.
 - Keep the lighting steady and avoid glare on the board.
-- On a webcam, turn off auto-focus and auto-exposure if the software allows it.
+- On a webcam, lock the focus once the board is sharp (press F in the live view).
 
 **Tell it about the lens**
 
@@ -86,18 +86,72 @@ Larger builds work the same way: `button` has 10 steps, `traffic` has 13.
 Run the `blink` steps again, but put one part in the wrong row on purpose, and note
 which one. The most important question is whether the system lets a wrong part pass.
 
-## Test 4: live camera
+## Test 4: live webcam
 
-With a webcam connected:
+This watches the board through a webcam and reads it each time you take your hands away.
 
-```powershell
-benchvision --hfov 70 live --source 0 --save data/real/live_01
-```
+1. Plug the webcam in and find its number:
 
-Press **c** with the board empty to calibrate, build as normal, and press **q** to
-quit. Each time you pause, it reads the board and prints what changed. `--save` keeps
-those frames so they can be replayed later. It stops when you close it, and prints the
-final scan.
+   ```powershell
+   benchvision cameras
+   ```
+
+   This saves a picture from each camera to `out/cameras`, so you can tell which number
+   is which. Virtual cameras such as NVIDIA Broadcast and OBS are listed too, so skip
+   those. NVIDIA Broadcast's effects would change the picture.
+
+2. Mount the webcam looking down at the board, as straight down as you can. A clamp or a
+   stack of books works. The whole breadboard and the Uno's pin headers must be in view.
+   The board should fill at least a third of the picture's width at 1080p, or half at
+   720p. Any smaller and the holes are too few pixels across to find.
+
+3. Start the live view, with your webcam's number and lens angle:
+
+   ```powershell
+   benchvision --hfov 70 live --source 1 --build blink --save data/real/live_01
+   ```
+
+   `--build` is optional. With it, a checklist of that build's steps is ticked off as you
+   go. `--save` keeps every frame it reads, so the session can be replayed later.
+
+4. Start with the board empty and hold still. It calibrates by itself, then draws a green
+   outline around the board and orange dots on the Uno's pins. If they don't line up,
+   press **C** to calibrate again. **G** shows every hole.
+
+5. Build. Add one part, then take your hands out of view. Within a couple of seconds the
+   part appears, with a ring on each hole it's in. A **?** marks a hole it's unsure of.
+
+**Keys**
+
+| Key | What it does |
+|---|---|
+| C | Calibrate again. Clear the board first |
+| Space | Read the board now, without waiting for it to be still |
+| U | Undo the last reading. If a part was misread, fix it if needed, then press Space |
+| N | Mark the current build step done, when you can see it's right but it wasn't read |
+| G | Show or hide every hole |
+| F | Lock or unlock the camera's focus |
+| S | Save a screenshot to `out/live` |
+| Q | Quit, and print everything on the board |
+
+**What it writes**
+
+- `out/live/state.json` is rewritten after every reading. It holds the parts on the
+  board, the nets, the build's progress and recent events. The guidance agent can read it
+  from there.
+- With `--save`, `data/real/live_01` gets `000.jpg` (the empty board) and one picture per
+  reading. `benchvision session data/real/live_01` replays it. Calibrating again starts a
+  new folder (`live_01_2`).
+
+**Webcam tips**
+
+- Ask for 1080p if it can do it (the default). It prints the size it got when it starts.
+- The lens angle is the webcam's *horizontal* field of view. Spec sheets often give the
+  diagonal, which is larger: a Logitech C920 is 78 degrees diagonal, about 70 horizontal.
+- An Android phone can stand in for a webcam on Windows 11, through Phone Link
+  (Settings, Bluetooth & devices, Mobile devices). It then shows up in
+  `benchvision cameras`.
+- To watch a recording instead, pass the file: `live --source recording.mp4`.
 
 ## If it can't find the board
 

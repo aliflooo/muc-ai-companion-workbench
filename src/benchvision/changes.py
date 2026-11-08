@@ -174,18 +174,26 @@ def _black_share(lab: np.ndarray, mask: np.ndarray) -> float:
 
 
 def find_blobs(mask: np.ndarray, view: np.ndarray, px_per_mm: float) -> list[Blob]:
-    lab = _lab(view)
     count, labels, stats, centroids = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
     blobs = []
     for index in range(1, count):
         area = stats[index, cv2.CC_STAT_AREA] / px_per_mm**2
         if area < MIN_BLOB_MM2:
             continue
-        blob_mask = labels == index
-        ends, length_px = _geodesic_ends(blob_mask)
+        # Work within the blob's bounding box, which is much quicker than the whole view. The
+        # border keeps erosion at the blob's edge the same as on the whole view.
+        x, y, w, h = stats[index, :4]
+        x, y = max(0, x - 3), max(0, y - 3)
+        box = (slice(y, stats[index, 1] + h + 3), slice(x, stats[index, 0] + w + 3))
+        inside = labels[box] == index
+        lab = _lab(view[box])
+        blob_mask = np.zeros(mask.shape, bool)
+        blob_mask[box] = inside
+        ends, length_px = _geodesic_ends(inside)
+        ends = [end + (x, y) for end in ends]
         blobs.append(
-            Blob(blob_mask, area, _blob_color(lab, blob_mask), ends, length_px / px_per_mm, centroids[index].copy(),
-                 black_share=_black_share(lab, blob_mask))
+            Blob(blob_mask, area, _blob_color(lab, inside), ends, length_px / px_per_mm, centroids[index].copy(),
+                 black_share=_black_share(lab, inside))
         )
     return blobs
 
@@ -509,7 +517,9 @@ def place_button(blob, reader, free, geometry) -> tuple[list[int], float]:
     return best, float(np.clip(0.8 - 0.4 * best_distance / reader.pitch_px, 0.3, 0.8))
 
 
-def removal_fraction(blob: Blob, current: np.ndarray, baseline: np.ndarray, px_per_mm: float) -> float:
-    """How much of a changed area now looks like the empty board again."""
-    still_different = change_mask(baseline, current, px_per_mm)
+def removal_fraction(blob: Blob, still_different: np.ndarray) -> float:
+    """How much of a changed area now looks like the empty board again.
+
+    still_different is change_mask(baseline, current): where the view differs from the empty board.
+    """
     return 1.0 - float(still_different[blob.mask].mean())

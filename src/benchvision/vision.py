@@ -20,6 +20,7 @@ REMOVAL_OVERLAP = 0.3
 MIN_UNKNOWN_MM2 = 8.0
 WATCH_BOARD_MARGIN_MM = 4.0
 WATCH_HEADER_MARGIN_MM = 5.0
+UNDO_LIMIT = 20
 
 
 @dataclass
@@ -58,6 +59,8 @@ class BenchVision:
         self.camera_height_mm = 300.0
         self.marker_mask: np.ndarray | None = None
         self.watch: np.ndarray | None = None
+        self._history: list[tuple[np.ndarray, BoardState]] = []
+        self._black: np.ndarray | None = None  # dark pixels in the view being read, worked out once
 
     def calibrate(self, empty_board_frame: np.ndarray) -> Calibration:
         calibration = self.rectifier.calibrate(empty_board_frame)
@@ -70,6 +73,7 @@ class BenchVision:
         self.previous = aligned.view
         self.last = aligned
         self.state = BoardState(self.ws)
+        self._history = []
         if calibration.camera_height_mm is not None:
             self.camera_height_mm = calibration.camera_height_mm
         # How much larger the board looks than the mat reveals how close the camera is.
@@ -98,11 +102,14 @@ class BenchVision:
         blobs = changes.find_blobs(mask, aligned.view, self.px_per_mm)
         changes.mark_cut_off(blobs, self.watch, self.px_per_mm)
         blobs = changes.merge_pieces(blobs, aligned.view, self.px_per_mm)
+        before = (self.previous, self.state.copy())
         observation = Observation()
         geometry = Geometry(aligned.nadir, aligned.camera_height_mm or self.camera_height_mm)
         covered, still_open = self.reader.compare(self.previous, aligned.view)
+        still_different = changes.change_mask(self.baseline, aligned.view, self.px_per_mm) if blobs else None
+        self._black = None
         for blob in blobs:
-            fraction = changes.removal_fraction(blob, aligned.view, self.baseline, self.px_per_mm)
+            fraction = changes.removal_fraction(blob, still_different)
             if fraction > REMOVAL_THRESHOLD:
                 removed = self._remove_matching(blob)
                 if removed:
@@ -111,8 +118,20 @@ class BenchVision:
             part = self._add_part(blob, aligned.view, covered, still_open, geometry)
             if part:
                 observation.added.append(part)
+        self._history = [*self._history, before][-UNDO_LIMIT:]
         self.previous = aligned.view
         return observation
+
+    def undo(self) -> bool:
+        """Forget the last reading, so the next frame is compared with the one before it.
+
+        Use it when a reading was wrong: fix the part if need be, then observe again.
+        Returns False if there's nothing to undo.
+        """
+        if not self._history:
+            return False
+        self.previous, self.state = self._history.pop()
+        return True
 
     def _watch_area(self, shape: tuple[int, int]) -> np.ndarray:
         """Where changes count: the breadboard and the Uno's headers.
@@ -188,7 +207,9 @@ class BenchVision:
 
     def _place_wire(self, blob, view, free, still_open, geometry) -> tuple[list[int], list[float]]:
         is_uno = np.array([tid.startswith("uno:") for tid in self.reader.ids])
-        context = changes.WireContext(changes.black_mask(view), self.reader, free, still_open, is_uno, geometry)
+        if self._black is None:
+            self._black = changes.black_mask(view)
+        context = changes.WireContext(self._black, self.reader, free, still_open, is_uno, geometry)
         indices, confidences = [], []
         for end in blob.ends:
             index, confidence = changes.locate_wire_end(end, blob, context, indices[0] if indices else None)

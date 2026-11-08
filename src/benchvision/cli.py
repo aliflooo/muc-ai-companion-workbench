@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import time
 from pathlib import Path
 
 import cv2
@@ -16,7 +15,6 @@ from .layout import make_workspace
 from .mat import write_mat_pdf
 from .rectify import MarkersNotFound
 from .session import calibration_report, load_image, photo_hfov, run_session, session_images
-from .settle import SettleGate
 from .gridfind import DEFAULT_HFOV_DEG
 from .synth import SyntheticBench, overhead_camera
 from .vision import BenchVision
@@ -117,72 +115,39 @@ def cmd_selftest(args) -> int:
 
 
 def cmd_live(args) -> int:
-    """Watch a camera or video file. Press c to calibrate on the empty board, q to quit."""
-    source = int(args.source) if str(args.source).isdigit() else args.source
-    capture = cv2.VideoCapture(source)
-    if not capture.isOpened():
-        print(f"Couldn't open video source {args.source}")
+    """Watch a webcam or video file and show what's on the board. See docs/TESTING.md."""
+    from . import live
+
+    if not args.hfov and not args.mat:
+        print(f"Lens angle: {DEFAULT_HFOV_DEG:.0f} degrees, a typical value. Pass --hfov for your camera's.")
+    scan = live.run(
+        args.source,
+        make_vision(args),
+        build=args.build,
+        save=args.save,
+        out=args.out,
+        headless=args.headless,
+        width=args.width,
+        height=args.height,
+    )
+    if scan is None:
         return 1
-    capture.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
-    fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
-    is_file = not isinstance(source, int)
+    print(json.dumps(scan, indent=2))
+    return 0
 
-    vision = make_vision(args)
-    gate = SettleGate()
-    save_dir = Path(args.save) if args.save else None
-    if save_dir:
-        save_dir.mkdir(parents=True, exist_ok=True)
-    saved = 0
-    calibrated = False
-    want_calibration = args.headless
-    index = 0
-    started = time.monotonic()
-    while True:
-        ok, frame = capture.read()
-        if not ok:
-            break
-        index += 1
-        timestamp = index / fps if is_file else time.monotonic() - started
-        settled = gate.update(frame, timestamp)
 
-        if settled and save_dir:
-            cv2.imwrite(str(save_dir / f"{saved:03d}.jpg"), frame)
-            saved += 1
-        if want_calibration and settled:
-            try:
-                calibration = vision.calibrate(frame)
-                calibrated = True
-                want_calibration = False
-                print(json.dumps(calibration_report(vision, calibration)))
-            except MarkersNotFound as error:
-                print(error)
-        elif settled and calibrated:
-            observation = vision.observe(frame)
-            for part in observation.added:
-                print("added:", json.dumps(part.to_json()))
-            for part in observation.removed:
-                print("removed:", part.id)
-            if observation.blocked:
-                print(observation.message)
+def cmd_cameras(args) -> int:
+    """List the cameras that send a picture, to pick a --source for `live`."""
+    from .live import list_cameras
 
-        if not args.headless:
-            shown = vision.overlay() if calibrated else frame
-            cv2.imshow("Workbench Vision (c: calibrate on empty board, q: quit)", shown)
-            key = cv2.waitKey(1) & 0xFF
-            if key == ord("q"):
-                break
-            if key == ord("c"):
-                try:
-                    calibration = vision.calibrate(frame)
-                    calibrated = True
-                    print(json.dumps(calibration_report(vision, calibration)))
-                except MarkersNotFound as error:
-                    print(error)
-    capture.release()
-    if not args.headless:
-        cv2.destroyAllWindows()
-    print(json.dumps(vision.scan(), indent=2))
+    snapshots = Path(args.out)
+    found = list_cameras(args.count, snapshots)
+    if not found:
+        print("No cameras found.")
+        return 1
+    for index, width, height in found:
+        print(f"  --source {index}: {width}x{height}, picture saved as {snapshots / f'camera_{index}.jpg'}")
+    print("Virtual cameras, such as NVIDIA Broadcast or OBS, are listed too. Pick the real one.")
     return 0
 
 
@@ -222,13 +187,20 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("selftest", help="measure accuracy on synthetic builds")
     p.set_defaults(run=cmd_selftest)
 
-    p = commands.add_parser("live", help="watch a camera or video file")
-    p.add_argument("--source", default="0", help="camera index or video file")
-    p.add_argument("--width", type=int, default=1920)
+    p = commands.add_parser("live", help="watch a webcam or video file and show what's on the board")
+    p.add_argument("--source", default="0", help="camera number (see `benchvision cameras`), video file or stream URL")
+    p.add_argument("--build", choices=sorted(BUILDS), help="check each step of this build as you go")
+    p.add_argument("--width", type=int, default=1920, help="camera resolution to ask for")
     p.add_argument("--height", type=int, default=1080)
-    p.add_argument("--save", help="also save each settled frame to this folder")
-    p.add_argument("--headless", action="store_true", help="no window; calibrate on the first settled frame")
+    p.add_argument("--save", help="save the frames it reads to this folder, to replay with `session`")
+    p.add_argument("--out", default="out/live", help="where state.json and screenshots go")
+    p.add_argument("--headless", action="store_true", help="no window; just print what changes")
     p.set_defaults(run=cmd_live)
+
+    p = commands.add_parser("cameras", help="list the cameras that send a picture")
+    p.add_argument("--count", type=int, default=5, help="how many camera numbers to try")
+    p.add_argument("--out", default="out/cameras", help="where to save a picture from each camera")
+    p.set_defaults(run=cmd_cameras)
 
     args = parser.parse_args(argv)
     return args.run(args)

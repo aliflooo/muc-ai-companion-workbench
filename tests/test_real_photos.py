@@ -59,6 +59,23 @@ def test_zoomed_photo_with_a_faint_end_row_still_calibrates():
     assert 450 < vision.camera_height_mm < 600
 
 
+@pytest.mark.skipif(not (PHOTOS / "blink_01" / "00.jpg").exists(), reason="blink session photos aren't on this machine")
+def test_the_board_is_found_at_webcam_resolution():
+    # The same 2x photo shrunk to 1280 pixels wide: about 3.4 pixels per mm, as a 720p
+    # webcam would see a board filling half its view.
+    import cv2
+
+    photo = load_image(PHOTOS / "blink_01" / "00.jpg")
+    scale = 1280 / max(photo.shape[:2])
+    small = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    vision = BenchVision(hfov_deg=43)
+    calibration = vision.calibrate(small)
+    assert vision.ws.board.name == "full"
+    assert calibration.holes_matched > 0.9
+    assert calibration.orientation_confident
+    assert vision.rectifier.uno_found
+
+
 @needs_photos
 def test_moved_camera_and_moved_uno_are_followed(calibrated):
     vision, _ = calibrated

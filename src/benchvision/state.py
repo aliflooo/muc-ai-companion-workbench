@@ -73,6 +73,12 @@ class BoardState:
     def remove(self, part_id: str) -> None:
         self.parts.pop(part_id, None)
 
+    def copy(self) -> "BoardState":
+        other = BoardState(self.ws)
+        other.parts = dict(self.parts)
+        other._counts = dict(self._counts)
+        return other
+
     @property
     def occupied(self) -> set[str]:
         return {lead.at for part in self.parts.values() for lead in part.leads}

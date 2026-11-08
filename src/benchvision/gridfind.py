@@ -19,7 +19,6 @@ from .rectify import (
     MarkersNotFound,
     Rectifier,
     _apply,
-    _best_match,
     _refine_grid,
     hole_response,
 )
@@ -27,6 +26,7 @@ from .rectify import (
 DEFAULT_HFOV_DEG = 65.0  # typical webcam or phone main camera, along the image's long edge
 MIN_BLOBS = 60
 MIN_HOLE_CONTRAST = 40.0  # grey levels between a hole and the plastic around it
+SMALL_HOLE_PX = 40  # below this many pixels, a hole is judged by its darkest pixel
 MIN_MATCHED_HOLES = 0.85
 MIN_MATCHED_HOLES_TRACKING = 0.4  # parts cover holes, and the reference settles which row is which
 MIN_END_ROW_HOLES = 3
@@ -51,6 +51,8 @@ PIN_HOLE_MM2 = (0.5, 5.0)
 PIN_HOLE_CONTRAST = 25.0
 PIN_MIN_PAIRS = 5
 PIN_SNAP_MM = 0.7
+UNO_VOTE_CELL_MM = 1.0
+UNO_VOTE_FINALISTS = 12
 
 
 class BoardNotFound(MarkersNotFound):
@@ -86,9 +88,13 @@ def find_hole_blobs(gray: np.ndarray) -> np.ndarray:
     around = cv2.blur(smooth, (block, block)).astype(np.float64)
     xs = np.clip(np.round(centres[:, 0]).astype(int), 0, w - 1)
     ys = np.clip(np.round(centres[:, 1]).astype(int), 0, h - 1)
+    # A hole only a few pixels across is mostly blurred edge, which lightens its average a
+    # lot. Its darkest pixel still shows how deep it is.
+    darkest = cv2.erode(smooth, np.ones((3, 3), np.uint8)).astype(np.float64)[ys, xs]
+    inside = np.where(areas < SMALL_HOLE_PX, np.minimum(inside, darkest), inside)
     contrast = around[ys, xs] - inside
     squareish = (
-        (areas >= 5)
+        (areas >= 3)
         & (areas <= (min(h, w) / 12) ** 2)
         & (np.maximum(widths, heights) <= 1.8 * np.minimum(widths, heights))
         & (areas >= 0.5 * widths * heights)
@@ -265,6 +271,12 @@ def _half_turn(spec: BoardSpec) -> np.ndarray:
 
 def _measure_rails(blobs_mm: np.ndarray, spec: BoardSpec) -> tuple[BoardSpec, bool]:
     """Rail placement varies between makers, so read it from the holes that are actually there."""
+    # Only spots beyond the main grid can be rail holes.
+    _, top_row = spec.hole_xy("j", 1)
+    _, bottom_row = spec.hole_xy("a", 1)
+    blobs_mm = blobs_mm[(blobs_mm[:, 1] < top_row - 1.0) | (blobs_mm[:, 1] > bottom_row + 1.0)]
+    if len(blobs_mm) == 0:
+        return spec, False
     best_score, best = 0.0, None
     best_hits = 0
     for gap in np.arange(2.0, 4.51, 0.25):
@@ -332,11 +344,15 @@ def _settle_end_rows(gray, x, y, points, spec: BoardSpec, pitch_px: float) -> in
     return 0 if stays >= moves else shift
 
 
-def find_board(gray: np.ndarray, board: str | None = None, min_matched: float = MIN_MATCHED_HOLES) -> GridFit:
+def find_board(
+    gray: np.ndarray, board: str | None = None, min_matched: float = MIN_MATCHED_HOLES, read_markings: bool = True
+) -> GridFit:
     """Locate a breadboard in a grayscale image. Raises BoardNotFound if there isn't one.
 
     Holes are identical, so a grid with an end cut off fits equally well several rows along.
     A board must therefore be whole in the picture unless the caller can settle that itself.
+    read_markings=False skips working out which end is row 1 and where the rails are, for
+    callers that settle those another way.
     """
     blobs = find_hole_blobs(gray)
     if len(blobs) < MIN_BLOBS:
@@ -370,13 +386,14 @@ def find_board(gray: np.ndarray, board: str | None = None, min_matched: float = 
     if dx < 0 if abs(dx) >= abs(dy) else dy < 0:
         homography = _half_turn(spec) @ homography
 
-    forward, backward = _orientation_scores(gray, homography, spec)
-    margin = (forward - backward) / max(forward + backward, 1e-6)
-    confident = abs(margin) >= ORIENTATION_MIN_MARGIN and max(forward, backward) >= ORIENTATION_MIN_INK
-    if confident and margin < 0:
-        homography = _half_turn(spec) @ homography
-
-    spec, rails_measured = _measure_rails(_project(homography, blobs), spec)
+    confident, rails_measured = False, False
+    if read_markings:
+        forward, backward = _orientation_scores(gray, homography, spec)
+        margin = (forward - backward) / max(forward + backward, 1e-6)
+        confident = abs(margin) >= ORIENTATION_MIN_MARGIN and max(forward, backward) >= ORIENTATION_MIN_INK
+        if confident and margin < 0:
+            homography = _half_turn(spec) @ homography
+        spec, rails_measured = _measure_rails(_project(homography, blobs), spec)
 
     # How far the holes used land from the grid, in image pixels.
     mapped = _project(homography, image_points[keep])
@@ -502,32 +519,39 @@ def _locate_uno_anywhere(
     if len(holes) < 8 or not directions:
         return None, 0, 0
 
-    dots = np.zeros(gray.shape, np.float32)
-    for x, y in holes:
-        cv2.circle(dots, (round(x * 8), round(y * 8)), round(0.6 * s * 8), 1.0, -1, cv2.LINE_AA, shift=3)
-    dots = cv2.GaussianBlur(dots, (0, 0), 1.0)
-    # The Uno may be partly out of frame, so let the template hang over the edge of the picture.
-    pad = round(UNO_OFF_FRAME_MM * s)
-    padded = cv2.copyMakeBorder(dots, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0)
-    # Normalised matching reports a perfect score on perfectly flat areas, so avoid having any.
-    padded += np.random.default_rng(0).normal(0, 0.01, padded.shape).astype(np.float32)
-
     pins = np.array([pin[:2] for pin in UNO_PINS.values()])
-    best: tuple[int, float, np.ndarray | None, int] = (0, -2.0, None, 0)
+    scales = np.arange(0.95, 1.091, 0.02) if scale is None else np.array([scale - 0.01, scale, scale + 0.01])
+    # For a given turn and size, each hole and pin pair suggests where the Uno would be. The
+    # right position is the one most pairs agree on. Two offset grids of bins catch a cluster
+    # that falls on a bin's edge.
+    cell = UNO_VOTE_CELL_MM * s
+    hypotheses: list[tuple[int, np.ndarray]] = []
     for direction in directions:
         # Headers could point either way. Only the right way round puts every pin on a hole.
-        for angle in (direction, direction + 180.0):
-            scales = np.arange(0.95, 1.091, 0.02) if scale is None else np.array([scale - 0.01, scale, scale + 0.01])
-            score, _, _, affine = _best_match(
-                padded, pins, s, 0.5, scales, np.arange(angle - 1.5, angle + 1.51, 0.5), 0.6
-            )
-            if affine is None:
-                continue
-            affine = affine.copy()
-            affine[:, 2] -= pad
-            affine, matched, visible = _snap_pins(affine, pins, holes, valid, s)
-            if (matched, score) > best[:2]:
-                best = (matched, score, affine, visible)
+        for base in (direction, direction + 180.0):
+            for angle in np.arange(base - 1.5, base + 1.51, 0.5):
+                theta = np.deg2rad(angle)
+                rotation = s * np.array([[np.cos(theta), -np.sin(theta)], [np.sin(theta), np.cos(theta)]])
+                for zoom in scales:
+                    placed = pins @ (zoom * rotation).T
+                    offsets = (holes[:, None, :] - placed[None, :, :]).reshape(-1, 2)
+                    for shift in (0.0, 0.5):
+                        bins = np.floor(offsets / cell + shift).astype(np.int64)
+                        keys, counts = np.unique(bins[:, 0] * 1_000_003 + bins[:, 1], return_counts=True)
+                        top = int(counts.argmax())
+                        if counts[top] < 4:
+                            continue
+                        chosen = offsets[(bins[:, 0] * 1_000_003 + bins[:, 1]) == keys[top]].mean(axis=0)
+                        affine = np.column_stack([zoom * rotation, chosen])
+                        hypotheses.append((int(counts[top]), affine))
+    if not hypotheses:
+        return None, 0, 0
+    hypotheses.sort(key=lambda item: -item[0])
+    best: tuple[int, int, np.ndarray | None, int] = (0, 0, None, 0)
+    for votes, affine in hypotheses[:UNO_VOTE_FINALISTS]:
+        affine, matched, visible = _snap_pins(affine, pins, holes, valid, s)
+        if (matched, votes) > best[:2]:
+            best = (matched, votes, affine, visible)
     matched, _, affine, visible = best
     return affine, matched, visible
 
@@ -797,7 +821,7 @@ class GridRectifier(Rectifier):
         """The camera or board moved a lot. Find the grid again and match it to the reference."""
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         try:
-            fit = find_board(gray, self.ws.board.name, MIN_MATCHED_HOLES_TRACKING)
+            fit = find_board(gray, self.ws.board.name, MIN_MATCHED_HOLES_TRACKING, read_markings=False)
         except BoardNotFound:
             return None
         left, top, right, bottom = self.board_roi()

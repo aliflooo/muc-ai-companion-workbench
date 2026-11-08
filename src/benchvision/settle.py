@@ -27,6 +27,11 @@ class SettleGate:
         self._still_since: float | None = None
         self._fired = False
 
+    @property
+    def still(self) -> bool:
+        """Whether the last frame matched the one before it."""
+        return self._still_since is not None
+
     def update(self, frame: np.ndarray, timestamp: float) -> bool:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         small = cv2.resize(gray, (320, max(1, 320 * gray.shape[0] // gray.shape[1])), interpolation=cv2.INTER_AREA)
