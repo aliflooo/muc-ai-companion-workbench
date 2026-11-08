@@ -202,7 +202,7 @@ def test_live_runs_on_a_video_file(tmp_path, capsys, bench_setup):
         writer.write(wire)
     writer.release()
     saved = tmp_path / "frames"
-    assert main(["live", "--source", str(path), "--headless", "--save", str(saved)]) == 0
+    assert main(["live", "--source", str(path), "--headless", "--save", str(saved), "--out", str(tmp_path / "live")]) == 0
     output = capsys.readouterr().out
     assert "added:" in output
     assert len(list(saved.glob("*.jpg"))) == 2
