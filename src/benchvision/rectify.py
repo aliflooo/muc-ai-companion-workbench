@@ -52,6 +52,7 @@ class AlignedFrame:
     shift_px: float  # correction applied by registering against the reference
     tracking_ok: bool
     camera_height_mm: float | None = None
+    uno_motion: np.ndarray | None = None  # 3x3, how the Uno moved in view px since the last frame
 
 
 def hole_response(gray: np.ndarray, px_per_mm: float) -> np.ndarray:

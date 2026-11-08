@@ -30,8 +30,10 @@ suits you, and point the camera straight down so that both are completely in fra
 
 Readings depend on how high the camera is, which can only be worked out from the lens.
 
-- **Phone photos:** nothing to do, because the photo records it. The tools print the
-  angle they used.
+- **Phone photos:** the photo records it, as long as it arrives as the original file.
+  Messaging apps and some uploads strip that data, and the tools then print "a typical
+  value". Copy photos over USB or another way that keeps the original, or pass the angle.
+- **Samsung Galaxy S25 at 1x:** `--hfov 72`. Stay at the same zoom for a whole session.
 - **Webcams:** look up the horizontal field of view for your model and pass it, as in
   `benchvision --hfov 70 live`. Without it, a typical 65 degrees is assumed, and a value
   far from the truth makes readings much worse.

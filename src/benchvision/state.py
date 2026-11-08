@@ -130,9 +130,11 @@ class BoardState:
         for part in self.parts.values():
             if part.type != expected["type"] and _net_set(self.ws, (lead.at for lead in part.leads)) == wanted:
                 return _result("unsure", part, f"Something is in the right place, but it looks like a {part.type}.")
+        # Most leads in the right places first; among equals, a part read uncertainly could be
+        # the right one misread, so it counts as the closer match.
         best = max(
             same_type,
-            key=lambda p: len(wanted & _net_set(self.ws, (lead.at for lead in p.leads))),
+            key=lambda p: (len(wanted & _net_set(self.ws, (lead.at for lead in p.leads))), -p.conf),
             default=None,
         )
         if best is None:

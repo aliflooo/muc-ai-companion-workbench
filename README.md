@@ -13,7 +13,9 @@ Its thresholds and part classifier will need tuning on real photos. See
 1. **Find the board.** A breadboard is a few hundred identical holes on an exact 2.54 mm
    grid, so it serves as its own calibration target. From an empty-board frame, the
    module works out the board's size, its rail layout, which end is row 1 (from where the
-   printed numbers sit), and the position of the Uno. Nothing needs printing.
+   printed numbers sit), which rail is + (from the printed stripes), and where the Uno
+   is, by its pin holes, so black boards work too. The Uno is found again whenever it moves.
+   Nothing needs printing.
 2. **Wait until it's still.** Analysis runs once each time the picture settles.
 3. **Find what changed.** Each settled view is flattened and compared with the previous
    one, so a new part is understood on its own, however crowded the board is.

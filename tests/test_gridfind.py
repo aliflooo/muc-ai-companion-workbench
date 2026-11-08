@@ -99,6 +99,52 @@ def test_a_turned_uno_is_found_anywhere(angle):
     assert worst / (PITCH * rectifier.px_per_mm) < 0.3
 
 
+def test_a_black_uno_on_a_black_desk_is_found():
+    ws = make_workspace("half")
+    bench = SyntheticBench(ws, seed=1, show_mat=False, desk=(32, 34, 38), uno_pcb=(30, 30, 33))
+    camera = overhead_camera(ws, hfov_deg=65)
+    rectifier = GridRectifier()
+    rectifier.calibrate(bench.render([], camera))
+    errors = errors_by_group(rectifier, ws, camera, rectifier._homography)
+    assert rectifier.uno_found
+    assert max(errors["uno"]) < 0.3
+
+
+def test_rail_polarity_is_read_from_the_stripes():
+    ws = make_workspace("half")
+    bench = SyntheticBench(ws, seed=1, show_mat=False)
+    # Swap the bottom pair's stripe colours: + on the outer row, as on some boards.
+    s = 12.0
+    holes = ws.board.holes()
+    for name, color in (("B+:1", (190, 90, 40)), ("B-:1", (50, 50, 190))):
+        y = holes[name][1]
+        offset = -1.8 if name.startswith("B+") else 1.8
+        row = round((y + offset) * s)
+        bench.board[row - 2 : row + 3, round(2 * s) : round((ws.board.width - 2) * s)] = (226, 232, 234)
+    for y_mm, color in ((holes["B+:1"][1] - 1.8, (190, 90, 40)), (holes["B-:1"][1] + 1.8, (50, 50, 190))):
+        row = round(y_mm * s)
+        cv2.line(bench.board, (round(2 * s), row), (round((ws.board.width - 2) * s), row), color, 2, cv2.LINE_AA)
+    camera = overhead_camera(ws, hfov_deg=50)
+    rectifier = GridRectifier()
+    calibration = rectifier.calibrate(bench.render([], camera))
+    assert rectifier.ws.board.top_rail == ("-", "+")
+    assert rectifier.ws.board.bottom_rail == ("-", "+")
+    assert not any("stripes" in warning for warning in calibration.warnings)
+
+
+def test_a_uno_nudged_between_steps_is_followed_without_inventing_parts():
+    ws = make_workspace("half")
+    camera = overhead_camera(ws, hfov_deg=65)
+    vision = BenchVision(hfov_deg=65)
+    vision.calibrate(SyntheticBench(ws, seed=3, show_mat=False).render([], camera))
+    # Plugging in a wire pushed the Uno 3 mm sideways and 2 mm down.
+    nudged = replace(ws, uno_xy=(ws.uno_xy[0] - 3.0, ws.uno_xy[1] + 2.0))
+    wire = PlacedPart("wire", ("uno:D13", "b10"), "green")
+    observation = vision.observe(SyntheticBench(nudged, seed=3, show_mat=False).render([wire], camera))
+    assert len(observation.added) == 1
+    assert vision.verify({"type": "wire", "between": ["uno:D13", "b10"]})["status"] != "fail"
+
+
 def test_no_uno_is_reported_and_its_pins_are_left_out():
     ws = make_workspace("half")
     bench = SyntheticBench(ws, seed=1, show_mat=False)

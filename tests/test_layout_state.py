@@ -125,6 +125,16 @@ def test_verify_is_unsure_when_confidence_is_low():
     assert state.verify({"type": "wire", "between": ["a21", "uno:D12"]})["status"] == "unsure"
 
 
+def test_verify_prefers_an_uncertain_reading_over_an_unrelated_confident_part():
+    state = BoardState(make_workspace("half"))
+    wire(state, "uno:D13", "b10", color="green", conf=0.9)
+    # The wire just placed was read uncertainly, and one row off.
+    wire(state, "b17", "uno:5V", color="black", conf=0.4)
+    result = state.verify({"type": "wire", "between": ["b16", "uno:GND1"]})
+    assert result["status"] == "unsure"
+    assert "b17" in result["reason"]
+
+
 def test_verify_is_unsure_when_the_part_type_differs():
     state = BoardState(make_workspace("half"))
     state.add("resistor", "tan", [Lead("a10", 0.9), Lead("a15", 0.9)])

@@ -12,13 +12,12 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 
-from .layout import BOARDS, COLUMN_OFFSETS, PITCH, BoardSpec, UNO_HEADERS, UNO_PINS, Workspace
+from .layout import BOARDS, COLUMN_OFFSETS, PITCH, UNO_HEIGHT, UNO_PINS, UNO_WIDTH, BoardSpec, Workspace
 from .rectify import (
     AlignedFrame,
     Calibration,
     MarkersNotFound,
     Rectifier,
-    UNO_MIN_SCORE,
     _apply,
     _best_match,
     _refine_grid,
@@ -27,6 +26,7 @@ from .rectify import (
 
 DEFAULT_HFOV_DEG = 65.0  # typical webcam or phone main camera, along the image's long edge
 MIN_BLOBS = 60
+MIN_HOLE_CONTRAST = 40.0  # grey levels between a hole and the plastic around it
 MIN_MATCHED_HOLES = 0.85
 MIN_MATCHED_HOLES_TRACKING = 0.4  # parts cover holes, and the reference settles which row is which
 MIN_END_ROW_HOLES = 3
@@ -38,10 +38,17 @@ SEARCH_MARGIN_MM = 130.0
 VIEW_MARGIN_MM = 30.0
 MAX_TRACK_CORRECTION_PITCHES = 1.0
 RAIL_MIN_MATCHED = 0.5
-UNO_BLACK_LEVEL = 0.3  # headers count as black below this share of the breadboard's brightness
 UNO_OFF_FRAME_MM = 45.0
-UNO_MIN_ON_HEADER = 0.8
 UNO_MIN_VISIBLE = 0.5
+UNO_MIN_MATCHED = 0.6  # share of the visible pins that must land on a detected hole
+UNO_MIN_PINS = 10
+UNO_TRACK_MIN_PINS = 8  # wires plugged into the headers hide some of the holes
+UNO_TRACK_MIN_MATCHED = 0.3  # a known Uno needs less evidence, and plugged wires hide many holes
+UNO_MOVE_MIN_MM = 0.3
+PIN_HOLE_MM2 = (0.5, 5.0)
+PIN_HOLE_CONTRAST = 25.0
+PIN_MIN_PAIRS = 5
+PIN_SNAP_MM = 0.7
 
 
 class BoardNotFound(MarkersNotFound):
@@ -60,21 +67,30 @@ class GridFit:
 
 
 def find_hole_blobs(gray: np.ndarray) -> np.ndarray:
-    """Centres of the most common size of small, square-ish dark spot."""
+    """Centres of the most common size of small, square-ish spot that is much darker than its surroundings."""
     h, w = gray.shape
     smooth = cv2.GaussianBlur(gray, (0, 0), 1.0)
     block = (min(h, w) // 20) | 1
     binary = cv2.adaptiveThreshold(smooth, 1, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, block, 15)
-    count, _, stats, centroids = cv2.connectedComponentsWithStats(binary)
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary)
     widths = stats[1:count, cv2.CC_STAT_WIDTH].astype(float)
     heights = stats[1:count, cv2.CC_STAT_HEIGHT].astype(float)
     areas = stats[1:count, cv2.CC_STAT_AREA].astype(float)
     centres = centroids[1:count]
+    # A hole is a dark pit in light plastic. Grain on a dark desk is dark on dark, so it
+    # passes the local threshold but not this.
+    inside = np.bincount(labels.ravel(), weights=smooth.ravel().astype(np.float64), minlength=count)[1:count]
+    inside /= np.maximum(areas, 1)
+    around = cv2.blur(smooth, (block, block)).astype(np.float64)
+    xs = np.clip(np.round(centres[:, 0]).astype(int), 0, w - 1)
+    ys = np.clip(np.round(centres[:, 1]).astype(int), 0, h - 1)
+    contrast = around[ys, xs] - inside
     squareish = (
         (areas >= 5)
         & (areas <= (min(h, w) / 12) ** 2)
         & (np.maximum(widths, heights) <= 1.8 * np.minimum(widths, heights))
         & (areas >= 0.5 * widths * heights)
+        & (contrast >= MIN_HOLE_CONTRAST)
     )
     areas, centres = areas[squareish], centres[squareish]
     if len(areas) < MIN_BLOBS:
@@ -340,96 +356,197 @@ def estimate_camera(homography: np.ndarray, image_size: tuple[int, int], hfov_de
     return float(abs(centre[2])), centre[:2]
 
 
-def _header_angles(dark: np.ndarray, px_per_mm: float) -> list[float]:
-    """Directions of black strips about the size of a header, in degrees (either way round)."""
-    mask = (dark > 0).astype(np.uint8)
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
-    angles: list[float] = []
-    for index in range(1, count):
-        if stats[index, cv2.CC_STAT_AREA] < 10 * px_per_mm**2:
-            continue
+def _pin_hole_candidates(gray: np.ndarray, valid: np.ndarray, exclude: tuple[slice, slice], px_per_mm: float) -> np.ndarray:
+    """Centres of small dark squares ringed by lighter plastic, as header pin holes are.
+
+    This works on black circuit boards too, where the headers themselves don't stand out.
+    """
+    smooth = cv2.GaussianBlur(gray, (0, 0), 1.0)
+    block = round(4 * px_per_mm) | 1
+    binary = cv2.adaptiveThreshold(smooth, 1, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, block, 10)
+    binary[~valid] = 0
+    binary[exclude] = 0
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary)
+    # Next to a bright desk the whole edge of the Uno counts as dark, and swallows the holes.
+    # Within anything too big to be a hole, keep only what is much darker than its average.
+    largest = PIN_HOLE_MM2[1] * px_per_mm**2
+    for index in np.nonzero(stats[1:count, cv2.CC_STAT_AREA] > largest)[0] + 1:
         x, y, w, h = stats[index, :4]
-        contours, _ = cv2.findContours((labels[y : y + h, x : x + w] == index).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        (_, _), (a, b), angle = cv2.minAreaRect(max(contours, key=cv2.contourArea))
-        length, width = max(a, b) / px_per_mm, min(a, b) / px_per_mm
-        if 12 <= length <= 30 and 1.5 <= width <= 5:
-            direction = angle if a >= b else angle + 90
-            if not any(abs(((direction - other) + 90) % 180 - 90) < 3 for other in angles):
-                angles.append(float(direction))
-    return angles
+        region = labels[y : y + h, x : x + w] == index
+        patch = smooth[y : y + h, x : x + w]
+        binary[y : y + h, x : x + w][region & (patch >= patch[region].mean() - 15)] = 0
+    count, labels, stats, centroids = cv2.connectedComponentsWithStats(binary)
+    areas = stats[1:count, cv2.CC_STAT_AREA].astype(float)
+    widths = stats[1:count, cv2.CC_STAT_WIDTH].astype(float)
+    heights = stats[1:count, cv2.CC_STAT_HEIGHT].astype(float)
+    centres = centroids[1:count]
+    inside = np.bincount(labels.ravel(), weights=smooth.ravel().astype(np.float64), minlength=count)[1:count]
+    inside /= np.maximum(areas, 1)
+    # Wide enough to reach past the edge of even a large hole.
+    ring = round(2.6 * px_per_mm) | 1
+    around = cv2.dilate(smooth, np.ones((ring, ring), np.uint8)).astype(np.float64)
+    xs = np.clip(np.round(centres[:, 0]).astype(int), 0, gray.shape[1] - 1)
+    ys = np.clip(np.round(centres[:, 1]).astype(int), 0, gray.shape[0] - 1)
+    area_mm2 = areas / px_per_mm**2
+    keep = (
+        (area_mm2 > PIN_HOLE_MM2[0])
+        & (area_mm2 < PIN_HOLE_MM2[1])
+        & (np.maximum(widths, heights) <= 1.8 * np.minimum(widths, heights))
+        & (around[ys, xs] - inside > PIN_HOLE_CONTRAST)
+    )
+    return centres[keep]
+
+
+def _pitch_directions(points: np.ndarray, px_per_mm: float) -> list[float]:
+    """Directions, in degrees, along which many holes sit exactly one pitch apart."""
+    if len(points) < 2:
+        return []
+    deltas = points[:, None, :] - points[None, :, :]
+    distances = np.hypot(deltas[..., 0], deltas[..., 1]) / px_per_mm
+    pairs = np.argwhere((distances > 0.85 * PITCH) & (distances < 1.15 * PITCH))
+    if len(pairs) == 0:
+        return []
+    picked = deltas[pairs[:, 0], pairs[:, 1]]
+    angles = np.degrees(np.arctan2(picked[:, 1], picked[:, 0])) % 180
+    counts, _ = np.histogram(angles, bins=180, range=(0, 180))
+    # Pairs are counted both ways round, and a direction can straddle two bins.
+    smoothed = counts + np.roll(counts, 1) + np.roll(counts, -1)
+    directions: list[float] = []
+    for index in np.argsort(smoothed)[::-1]:
+        if smoothed[index] < 2 * PIN_MIN_PAIRS or len(directions) == 3:
+            break
+        if all(abs(((index - other) + 90) % 180 - 90) > 5 for other in directions):
+            directions.append(float(index) + 0.5)
+    return directions
+
+
+def _uno_hole_candidates(gray: np.ndarray, valid: np.ndarray, ws: Workspace, px_per_mm: float) -> np.ndarray:
+    """Possible pin holes anywhere except on the breadboard."""
+    s = px_per_mm
+    bx, by = ws.board_xy
+    margin_mm = 8.0
+    board_area = (
+        slice(max(0, round((by - margin_mm) * s)), max(0, round((by + ws.board.height + margin_mm) * s))),
+        slice(max(0, round((bx - margin_mm) * s)), max(0, round((bx + ws.board.width + margin_mm) * s))),
+    )
+    return _pin_hole_candidates(gray, valid, board_area, s)
 
 
 def _locate_uno_anywhere(
-    gray: np.ndarray, valid: np.ndarray, ws: Workspace, px_per_mm: float
-) -> tuple[np.ndarray, float, float]:
-    """Find the Uno's header strips at any position and rotation around the board.
+    gray: np.ndarray,
+    valid: np.ndarray,
+    ws: Workspace,
+    px_per_mm: float,
+    holes: np.ndarray | None = None,
+    scale: float | None = None,
+) -> tuple[np.ndarray | None, int, int]:
+    """Find the Uno at any position and rotation around the board.
 
-    valid marks the part of the canvas the camera can actually see. Everything else is
-    blank black, which would otherwise look like a very convincing header. Returns the
-    Uno mm -> view px transform, its match score and the brightness counted as black.
+    Returns the Uno mm -> view px transform (or None), how many pins landed on a detected
+    hole, and how many pins the camera can see at that position. Passing the Uno's known
+    scale narrows the search, which makes it several times faster.
     """
-    strips = []
-    for first, last in UNO_HEADERS:
-        start = np.array(UNO_PINS[first][:2])
-        end = np.array(UNO_PINS[last][:2])
-        steps = max(2, round(np.linalg.norm(end - start) / (PITCH / 2)))
-        strips.extend(start + (end - start) * t for t in np.linspace(0, 1, steps + 1))
-    points = np.array(strips)
-
     s = px_per_mm
-    bx, by = ws.board_xy
-    board_area = (
-        slice(max(0, round(by * s)), round((by + ws.board.height) * s)),
-        slice(max(0, round(bx * s)), round((bx + ws.board.width) * s)),
-    )
-    black_level = UNO_BLACK_LEVEL * float(np.median(gray[board_area]))
-    # Only really black counts. Plain "darker than the desk" would match the whole circuit board.
-    dark = np.clip(black_level - gray.astype(np.float32), 0, None)
-    dark[~valid] = 0
-    # The board's own rows of holes shouldn't compete with the headers.
-    dark[board_area] = 0
+    if holes is None:
+        holes = _uno_hole_candidates(gray, valid, ws, s)
+    directions = _pitch_directions(holes, s)
+    if len(holes) < 8 or not directions:
+        return None, 0, 0
 
-    seen = _header_angles(dark, s)
+    dots = np.zeros(gray.shape, np.float32)
+    for x, y in holes:
+        cv2.circle(dots, (round(x * 8), round(y * 8)), round(0.6 * s * 8), 1.0, -1, cv2.LINE_AA, shift=3)
+    dots = cv2.GaussianBlur(dots, (0, 0), 1.0)
     # The Uno may be partly out of frame, so let the template hang over the edge of the picture.
-    margin = round(UNO_OFF_FRAME_MM * s)
-    padded = cv2.copyMakeBorder(dark, margin, margin, margin, margin, cv2.BORDER_CONSTANT, value=0)
+    pad = round(UNO_OFF_FRAME_MM * s)
+    padded = cv2.copyMakeBorder(dots, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0)
     # Normalised matching reports a perfect score on perfectly flat areas, so avoid having any.
-    padded += np.random.default_rng(0).normal(0, 0.5, padded.shape).astype(np.float32)
-    # A header could point either way. Correlation alone can barely tell those apart, but only
-    # the right way round puts every pin on a header, so that's what decides between them.
-    candidates = [a + turn for a in seen for turn in (0.0, 180.0)] or list(np.arange(0.0, 360.0, 5.0))
+    padded += np.random.default_rng(0).normal(0, 0.01, padded.shape).astype(np.float32)
+
     pins = np.array([pin[:2] for pin in UNO_PINS.values()])
-    coarse_scales = np.arange(0.94, 1.101, 0.04)
-    best_rank, best, best_score = -1.0, None, 0.0
-    for angle in candidates:
-        _, scale, turned, _ = _best_match(padded, points, s, 0.25, coarse_scales, np.arange(angle - 2.0, angle + 2.01, 2.0), 1.3)
-        score, _, _, affine = _best_match(
-            padded, points, s, 0.5, np.arange(scale - 0.02, scale + 0.021, 0.01), np.arange(turned - 1.0, turned + 1.01, 0.5), 1.3
-        )
-        if affine is None:
-            continue
-        affine = affine.copy()
-        affine[:, 2] -= margin
-        rank = _share_on_header(affine, pins, dark, valid) + 0.25 * score
-        if rank > best_rank:
-            best_rank, best, best_score = rank, affine, score
-    if best is None:
-        return np.array([[s, 0.0, 0.0], [0.0, s, 0.0]]), 0.0, black_level
-    return best, float(best_score), black_level
+    best: tuple[int, float, np.ndarray | None, int] = (0, -2.0, None, 0)
+    for direction in directions:
+        # Headers could point either way. Only the right way round puts every pin on a hole.
+        for angle in (direction, direction + 180.0):
+            scales = np.arange(0.95, 1.091, 0.02) if scale is None else np.array([scale - 0.01, scale, scale + 0.01])
+            score, _, _, affine = _best_match(
+                padded, pins, s, 0.5, scales, np.arange(angle - 1.5, angle + 1.51, 0.5), 0.6
+            )
+            if affine is None:
+                continue
+            affine = affine.copy()
+            affine[:, 2] -= pad
+            affine, matched, visible = _snap_pins(affine, pins, holes, valid, s)
+            if (matched, score) > best[:2]:
+                best = (matched, score, affine, visible)
+    matched, _, affine, visible = best
+    return affine, matched, visible
 
 
-def _share_on_header(affine: np.ndarray, pins: np.ndarray, dark: np.ndarray, valid: np.ndarray) -> float:
-    """Of the pins the camera can see, how many land on something black."""
-    placed = np.round(_apply(affine, pins)).astype(int)
-    h, w = dark.shape
-    inside = (placed[:, 0] >= 0) & (placed[:, 0] < w) & (placed[:, 1] >= 0) & (placed[:, 1] < h)
-    placed = placed[inside]
-    if len(placed) == 0:
-        return 0.0
-    seen = valid[placed[:, 1], placed[:, 0]]
-    if not seen.any():
-        return 0.0
-    return float((dark[placed[:, 1], placed[:, 0]][seen] > 0).mean()) * float(seen.sum()) / len(pins)
+def _snap_pins(affine: np.ndarray, pins: np.ndarray, holes: np.ndarray, valid: np.ndarray, px_per_mm: float):
+    """Fit the pins exactly onto the holes they landed near. Returns (affine, matched, visible)."""
+    h, w = valid.shape
+    for _ in range(2):
+        placed = _apply(affine, pins)
+        distances = np.hypot(*(placed[:, None, :] - holes[None, :, :]).transpose(2, 0, 1))
+        nearest = distances.argmin(axis=1)
+        close = distances[np.arange(len(pins)), nearest] < PIN_SNAP_MM * px_per_mm
+        if close.sum() < 4:
+            break
+        fitted, _ = cv2.estimateAffinePartial2D(pins[close].astype(np.float32), holes[nearest[close]].astype(np.float32))
+        if fitted is None:
+            break
+        affine = fitted
+    placed = _apply(affine, pins)
+    xs, ys = np.round(placed[:, 0]).astype(int), np.round(placed[:, 1]).astype(int)
+    inside = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+    seen = np.zeros(len(pins), bool)
+    seen[inside] = valid[ys[inside], xs[inside]]
+    distances = np.hypot(*(placed[:, None, :] - holes[None, :, :]).transpose(2, 0, 1)).min(axis=1)
+    matched = int((seen & (distances < PIN_SNAP_MM * px_per_mm)).sum())
+    return affine, matched, int(seen.sum())
+
+
+def _rail_polarity(image: np.ndarray, homography: np.ndarray, spec: BoardSpec) -> tuple[BoardSpec, bool]:
+    """Read which rail is + and which is - from the red and blue stripes printed beside them."""
+    s = 10.0
+    holes = spec.holes()
+    ys = [xy[1] for xy in holes.values()]
+    top, bottom = min(ys) - 6.0, max(ys) + 6.0
+    to_view = np.array([[s, 0, 0], [0, s, -top * s], [0, 0, 1.0]]) @ homography
+    view = cv2.warpPerspective(image, to_view, (round(spec.width * s), round((bottom - top) * s)))
+    lab = cv2.cvtColor(view, cv2.COLOR_BGR2LAB).astype(np.float32)
+    a, b = lab[..., 1] - 128, lab[..., 2] - 128
+    red = (a > 15) & (a > np.abs(b))
+    blue = (b < -15) & (-b > np.abs(a))
+    first_x = min(xy[0] for xy in holes.values() if xy[3] == "rail")
+    last_x = max(xy[0] for xy in holes.values() if xy[3] == "rail")
+    columns = slice(round(first_x * s), round(last_x * s))
+
+    def stripe(name: str, away: int) -> str | None:
+        y = holes[name][1] - top
+        rows = sorted((round((y + away * 0.9) * s), round((y + away * 2.6) * s)))
+        r, bl = red[rows[0] : rows[1], columns].sum(), blue[rows[0] : rows[1], columns].sum()
+        needed = 0.05 * (rows[1] - rows[0]) * (columns.stop - columns.start)
+        if max(r, bl) < needed or min(r, bl) > 0.3 * max(r, bl):
+            return None
+        return "+" if r > bl else "-"
+
+    top_rail, bottom_rail = spec.top_rail, spec.bottom_rail
+    # Each rail's stripe runs on the side away from its partner rail.
+    top_outer_name = f"T{top_rail[0]}:1"
+    top_inner_name = f"T{top_rail[1]}:1"
+    bottom_inner_name = f"B{bottom_rail[0]}:1"
+    bottom_outer_name = f"B{bottom_rail[1]}:1"
+    top_read = (stripe(top_outer_name, -1), stripe(top_inner_name, +1))
+    bottom_read = (stripe(bottom_inner_name, -1), stripe(bottom_outer_name, +1))
+    measured = True
+    for read in (top_read, bottom_read):
+        if None in read or read[0] == read[1]:
+            measured = False
+    if not measured:
+        return spec, False
+    return replace(spec, top_rail=top_read, bottom_rail=bottom_read), True
 
 
 class GridRectifier(Rectifier):
@@ -464,7 +581,8 @@ class GridRectifier(Rectifier):
         """Locate the board and the Uno. The board should be empty, with no hands in view."""
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         fit = find_board(gray, self.board_hint)
-        spec = fit.spec
+        spec, polarity_read = _rail_polarity(frame, fit.homography, fit.spec)
+        fit.spec = spec
         s = self.px_per_mm
 
         # First a wide canvas, as far as the picture reaches, to look for the Uno.
@@ -479,19 +597,19 @@ class GridRectifier(Rectifier):
         wide = cv2.warpPerspective(gray, to_wide, self.view_size, flags=cv2.INTER_LINEAR)
         seen_by_camera = cv2.warpPerspective(np.full(gray.shape, 255, np.uint8), to_wide, self.view_size, flags=cv2.INTER_NEAREST)
         valid = cv2.erode(seen_by_camera, np.ones((5, 5), np.uint8)) > 0
-        uno_transform, uno_score, black_level = _locate_uno_anywhere(wide, valid, self.ws, s)
+        uno_transform, matched, visible_count = _locate_uno_anywhere(wide, valid, self.ws, s)
         pin_names = list(UNO_PINS)
+        self.uno_found = (
+            uno_transform is not None
+            and visible_count >= UNO_MIN_VISIBLE * len(pin_names)
+            and matched >= max(UNO_MIN_PINS, UNO_MIN_MATCHED * visible_count)
+        )
+        uno_score = matched / max(visible_count, 1)
+        if uno_transform is None:
+            uno_transform = np.array([[s, 0.0, 0.0], [0.0, s, 0.0]])
         pin_points = _apply(uno_transform, np.array([UNO_PINS[name][:2] for name in pin_names]))
         in_image = _project(np.linalg.inv(self._board_to_view @ fit.homography), pin_points)
         visible = (in_image[:, 0] >= 0) & (in_image[:, 0] < w) & (in_image[:, 1] >= 0) & (in_image[:, 1] < h)
-        xs = np.clip(np.round(pin_points[:, 0]).astype(int), 0, wide.shape[1] - 1)
-        ys = np.clip(np.round(pin_points[:, 1]).astype(int), 0, wide.shape[0] - 1)
-        on_header = wide[ys, xs] < black_level
-        # The pins must really land on black headers, so a look-alike can't pass as an Uno.
-        on_header_share = float(on_header[visible].mean()) if visible.any() else 0.0
-        self.uno_found = (
-            uno_score >= UNO_MIN_SCORE and visible.mean() >= UNO_MIN_VISIBLE and on_header_share >= UNO_MIN_ON_HEADER
-        )
         self._visible_pins = {f"uno:{name}" for name, seen in zip(pin_names, visible) if seen}
 
         # Then keep only what's needed, which makes everything after this faster.
@@ -531,6 +649,8 @@ class GridRectifier(Rectifier):
             )
         if not fit.rails_measured:
             warnings.append("Couldn't measure the power rails, so their positions are a guess. Check the overlay.")
+        elif not polarity_read:
+            warnings.append("Couldn't read the rails' red and blue stripes, so which rail is + is a guess.")
         if not self.uno_found:
             warnings.append("Couldn't find an Uno, so its pins won't be read.")
         elif len(self._visible_pins) < len(pin_names):
@@ -564,6 +684,47 @@ class GridRectifier(Rectifier):
 
     def marker_mask(self, margin_mm: float = 2.0) -> np.ndarray:
         return np.zeros((self.view_size[1], self.view_size[0]), bool)
+
+    def uno_footprint(self, margin_mm: float = 3.0) -> np.ndarray:
+        """True over the Uno's circuit board in the view, where it is now."""
+        mask = np.zeros((self.view_size[1], self.view_size[0]), np.uint8)
+        if self.uno_found:
+            corners = np.array(
+                [[-margin_mm, -margin_mm], [UNO_WIDTH + margin_mm, -margin_mm],
+                 [UNO_WIDTH + margin_mm, UNO_HEIGHT + margin_mm], [-margin_mm, UNO_HEIGHT + margin_mm]]
+            )
+            cv2.fillConvexPoly(mask, np.round(_apply(self.calibration.uno_transform, corners)).astype(np.int32), 1)
+        return mask.astype(bool)
+
+    def _follow_uno(self, frame: np.ndarray, homography: np.ndarray, gray: np.ndarray) -> np.ndarray | None:
+        """Wires tug the Uno about, so find it again. Returns how it moved in view px, if it did."""
+        h, w = frame.shape[:2]
+        seen = cv2.warpPerspective(np.full((h, w), 255, np.uint8), homography, self.view_size, flags=cv2.INTER_NEAREST)
+        valid = cv2.erode(seen, np.ones((5, 5), np.uint8)) > 0
+        s = self.px_per_mm
+        holes = _uno_hole_candidates(gray, valid, self.ws, s)
+        if len(holes) < UNO_TRACK_MIN_PINS:
+            return None
+        pins = np.array([pin[:2] for pin in UNO_PINS.values()])
+        old = self.calibration.uno_transform
+
+        def good(matched: int, visible: int) -> bool:
+            return matched >= max(UNO_TRACK_MIN_PINS, UNO_TRACK_MIN_MATCHED * visible)
+
+        # A small nudge only needs the pins pulled onto the nearest holes.
+        nudged, matched, visible = _snap_pins(old, pins, holes, valid, s)
+        if good(matched, visible):
+            found = nudged
+        else:
+            scale = float(np.linalg.norm(old[:, 0])) / s
+            found, new_matched, new_visible = _locate_uno_anywhere(gray, valid, self.ws, s, holes, scale)
+            if found is None or not good(new_matched, new_visible) or new_matched <= matched:
+                return None
+        moved = np.hypot(*(_apply(found, pins) - _apply(old, pins)).T).max()
+        if moved < UNO_MOVE_MIN_MM * s:
+            return None
+        self.calibration.uno_transform = found
+        return np.vstack([found, [0, 0, 1.0]]) @ np.linalg.inv(np.vstack([old, [0, 0, 1.0]]))
 
     def _nominal_grid(self) -> np.ndarray:
         s = self.px_per_mm
@@ -631,6 +792,9 @@ class GridRectifier(Rectifier):
                     homography = correction @ homography
         view = cv2.warpPerspective(frame, homography, self.view_size, flags=cv2.INTER_LINEAR)
         self._homography = homography
+        uno_motion = None
+        if self.uno_found:
+            uno_motion = self._follow_uno(frame, homography, cv2.cvtColor(view, cv2.COLOR_BGR2GRAY))
 
         h, w = frame.shape[:2]
         board_h = np.linalg.inv(self._board_to_view) @ homography
@@ -643,4 +807,5 @@ class GridRectifier(Rectifier):
             shift_px=moved_px,
             tracking_ok=ok,
             camera_height_mm=height,
+            uno_motion=uno_motion,
         )

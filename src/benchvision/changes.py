@@ -25,6 +25,7 @@ HOUSING_HEIGHT_MM = 14.0
 HOUSING_RADIUS_MM = 1.0
 BLACK_L = 75.0
 BLACK_CHROMA = 12.0
+BLACK_WIRE_MAX_CONF = 0.45  # below the verify threshold, so black wire ends are confirmed with the user
 CONNECTOR_MAX_MM2 = 40.0
 CONNECTOR_GAP_MM = 12.0
 COVERED_RATIO = 0.75
@@ -256,6 +257,12 @@ class HoleReader:
         self.px_per_mm = px_per_mm
         self.pitch_px = PITCH * px_per_mm
 
+    def move(self, positions: dict[str, np.ndarray]) -> None:
+        """Update terminals that have moved, such as the Uno's pins."""
+        for tid, point in positions.items():
+            if tid in self.index:
+                self.points[self.index[tid]] = point
+
     def openness(self, view: np.ndarray) -> np.ndarray:
         """How much each terminal still looks like a small dark hole."""
         gray = cv2.cvtColor(view, cv2.COLOR_BGR2GRAY)
@@ -356,7 +363,7 @@ def locate_wire_end(end: np.ndarray, blob: Blob, ctx: WireContext, taken: int | 
         runner_up = scored[1][0] if len(scored) > 1 else 0.0
         # Neighbouring terminals score alike along the bar, so the margin matters most.
         confidence = float(np.clip(0.05 + 2.5 * (best_score - runner_up), 0.2, 0.97))
-        return int(best_index), confidence
+        return int(best_index), _black_wire_cap(blob, confidence)
 
     # No connector visible: a flat jumper, so the end of the blob is the hole.
     distances = np.linalg.norm(reader.points[candidates] - end, axis=1)
@@ -366,7 +373,12 @@ def locate_wire_end(end: np.ndarray, blob: Blob, ctx: WireContext, taken: int | 
     confidence = float(np.clip(0.3 + margin, 0.2, 0.8))
     if distances[order[0]] > 1.0 * reader.pitch_px:
         confidence = min(confidence, 0.3)
-    return int(nearest), confidence
+    return int(nearest), _black_wire_cap(blob, confidence)
+
+
+def _black_wire_cap(blob: Blob, confidence: float) -> float:
+    """A black wire and its black connector look alike, so where its foot is stays a guess."""
+    return min(confidence, BLACK_WIRE_MAX_CONF) if blob.color == "black" else confidence
 
 
 def place_two_ended(blob, reader, changed, free) -> tuple[list[int], float]:

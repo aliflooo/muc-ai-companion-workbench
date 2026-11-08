@@ -84,6 +84,8 @@ class BenchVision:
         except MarkersNotFound as error:
             return Observation(blocked=True, message=str(error))
         self.last = aligned
+        if aligned.uno_motion is not None:
+            self._follow_uno(aligned.uno_motion)
 
         mask = changes.change_mask(self.previous, aligned.view, self.px_per_mm) & ~self.marker_mask
         if mask.mean() > BLOCKED_AREA_FRACTION:
@@ -106,6 +108,16 @@ class BenchVision:
                 observation.added.append(part)
         self.previous = aligned.view
         return observation
+
+    def _follow_uno(self, motion: np.ndarray) -> None:
+        """The Uno moved: move its pins, and move it in the earlier views too, so it doesn't look like a change."""
+        self.reader.move(self.rectifier.terminal_positions())
+        footprint = self.rectifier.uno_footprint()
+        size = (footprint.shape[1], footprint.shape[0])
+        for name in ("previous", "baseline"):
+            before = getattr(self, name)
+            shifted = cv2.warpAffine(before, motion[:2], size, flags=cv2.INTER_LINEAR)
+            setattr(self, name, np.where(footprint[..., None], shifted, before))
 
     def _remove_matching(self, blob: Blob) -> Part | None:
         best, best_overlap = None, 0.0
@@ -179,7 +191,8 @@ class BenchVision:
             color = (0, 170, 255) if tid.startswith("uno:") else (0, 200, 0)
             cv2.circle(canvas, tuple(np.round(point).astype(int)), max(2, round(pitch_px * 0.14)), color, 1, cv2.LINE_AA)
         rows = self.ws.board.rows
-        for tid in ("a1", "j1", f"a{rows}", f"j{rows}", "uno:D13", "uno:A0", "uno:5V"):
+        rails = [tid for tid in positions if tid.endswith(":1") and tid[0] in "TB" and tid[1] in "+-"]
+        for tid in ("a1", "j1", f"a{rows}", f"j{rows}", "uno:D13", "uno:A0", "uno:5V", *rails):
             if tid in positions:
                 x, y = np.round(positions[tid]).astype(int)
                 for color, thickness in (((255, 255, 255), 4), ((0, 0, 0), 1)):

@@ -99,9 +99,9 @@ def _board_texture(ws: Workspace) -> np.ndarray:
     return texture
 
 
-def _uno_texture() -> np.ndarray:
+def _uno_texture(pcb=(125, 110, 20)) -> np.ndarray:
     s = TEXTURE_PX_PER_MM
-    texture = np.full((round(UNO_HEIGHT * s), round(UNO_WIDTH * s), 3), (125, 110, 20), np.uint8)
+    texture = np.full((round(UNO_HEIGHT * s), round(UNO_WIDTH * s), 3), pcb, np.uint8)
     cv2.rectangle(texture, (round(-5 * s), round(10 * s)), (round(16 * s), round(22 * s)), (190, 190, 190), -1)
     cv2.rectangle(texture, (0, round(36 * s)), (round(13 * s), round(45 * s)), (30, 30, 30), -1)
     cv2.rectangle(texture, (round(28 * s), round(28 * s)), (round(63 * s), round(36 * s)), (35, 35, 35), -1)
@@ -110,16 +110,16 @@ def _uno_texture() -> np.ndarray:
         x1, y1 = UNO_PINS[last][:2]
         left, right = min(x0, x1) - 1.27, max(x0, x1) + 1.27
         cv2.rectangle(texture, (round(left * s), round((y0 - 1.27) * s)), (round(right * s), round((y0 + 1.27) * s)),
-                      (24, 24, 24), -1, cv2.LINE_AA)
+                      (58, 58, 62), -1, cv2.LINE_AA)
     for x, y, _ in UNO_PINS.values():
-        half = 0.4 * s
+        half = 0.9 * s
         cv2.rectangle(texture, (round(x * s - half), round(y * s - half)), (round(x * s + half), round(y * s + half)),
-                      (6, 6, 6), -1)
+                      (8, 8, 8), -1)
     return texture
 
 
 class SyntheticBench:
-    def __init__(self, ws: Workspace, seed: int = 0, desk=(92, 112, 128), show_mat: bool = True, clutter: int = 0, uno_angle_deg: float = 0.0):
+    def __init__(self, ws: Workspace, seed: int = 0, desk=(92, 112, 128), show_mat: bool = True, clutter: int = 0, uno_angle_deg: float = 0.0, uno_pcb=(125, 110, 20)):
         self.ws = ws
         self.rng = np.random.default_rng(seed)
         self.desk = desk
@@ -128,7 +128,7 @@ class SyntheticBench:
         self.uno_angle_deg = uno_angle_deg
         self.mat = render_mat(ws, TEXTURE_PX_PER_MM)
         self.board = _board_texture(ws)
-        self.uno = _uno_texture()
+        self.uno = _uno_texture(uno_pcb)
 
     def _terminal_point(self, terminal_id: str) -> np.ndarray:
         t = self.ws.terminals[terminal_id]

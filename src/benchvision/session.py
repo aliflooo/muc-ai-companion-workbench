@@ -58,6 +58,7 @@ def calibration_report(vision: BenchVision, calibration) -> dict:
         "holes_matched": round(calibration.holes_matched, 3),
         "grid_error_px": round(calibration.residual_px, 2),
         "board": vision.ws.board.name,
+        "rails": f"top {''.join(vision.ws.board.top_rail)} (outer, inner), bottom {''.join(vision.ws.board.bottom_rail)} (inner, outer)",
         "row_1_confident": calibration.orientation_confident,
         "camera_height_mm": round(vision.camera_height_mm),
         "uno_score": round(calibration.uno_score, 3),
