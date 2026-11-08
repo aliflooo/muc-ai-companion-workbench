@@ -10,7 +10,7 @@ import numpy as np
 from . import changes
 from .changes import Blob, Geometry, HoleReader
 from .gridfind import DEFAULT_HFOV_DEG, GridRectifier
-from .layout import BOARD_TOP, PITCH, Workspace
+from .layout import BOARD_TOP, PITCH, UNO_HEADERS, Workspace
 from .rectify import AlignedFrame, Calibration, MarkersNotFound, Rectifier
 from .state import BoardState, Lead, Part
 
@@ -18,6 +18,8 @@ BLOCKED_AREA_FRACTION = 0.2
 REMOVAL_THRESHOLD = 0.6
 REMOVAL_OVERLAP = 0.3
 MIN_UNKNOWN_MM2 = 8.0
+WATCH_BOARD_MARGIN_MM = 4.0
+WATCH_HEADER_MARGIN_MM = 5.0
 
 
 @dataclass
@@ -55,6 +57,7 @@ class BenchVision:
         self.last: AlignedFrame | None = None
         self.camera_height_mm = 300.0
         self.marker_mask: np.ndarray | None = None
+        self.watch: np.ndarray | None = None
 
     def calibrate(self, empty_board_frame: np.ndarray) -> Calibration:
         calibration = self.rectifier.calibrate(empty_board_frame)
@@ -62,6 +65,7 @@ class BenchVision:
         self.reader = HoleReader(self.rectifier.terminal_positions(), self.px_per_mm)
         self.marker_mask = self.rectifier.marker_mask()
         aligned = self.rectifier.align(empty_board_frame)
+        self.watch = self._watch_area(aligned.view.shape[:2])
         self.baseline = aligned.view
         self.previous = aligned.view
         self.last = aligned
@@ -87,11 +91,12 @@ class BenchVision:
         if aligned.uno_motion is not None:
             self._follow_uno(aligned.uno_motion)
 
-        mask = changes.change_mask(self.previous, aligned.view, self.px_per_mm) & ~self.marker_mask
-        if mask.mean() > BLOCKED_AREA_FRACTION:
+        mask = changes.change_mask(self.previous, aligned.view, self.px_per_mm) & ~self.marker_mask & self.watch
+        if mask[self.watch].mean() > BLOCKED_AREA_FRACTION:
             return Observation(blocked=True, message="Too much of the view changed. A hand may be in the way.")
 
         blobs = changes.find_blobs(mask, aligned.view, self.px_per_mm)
+        changes.mark_cut_off(blobs, self.watch, self.px_per_mm)
         blobs = changes.merge_pieces(blobs, aligned.view, self.px_per_mm)
         observation = Observation()
         geometry = Geometry(aligned.nadir, aligned.camera_height_mm or self.camera_height_mm)
@@ -109,9 +114,30 @@ class BenchVision:
         self.previous = aligned.view
         return observation
 
+    def _watch_area(self, shape: tuple[int, int]) -> np.ndarray:
+        """Where changes count: the breadboard and the Uno's headers.
+
+        The desk, the Uno's circuit board and the USB cable can't hold parts, and they look
+        different whenever the camera shifts, since they don't lie on the breadboard's surface.
+        """
+        s = self.px_per_mm
+        positions = self.rectifier.terminal_positions()
+        board = np.array([p for tid, p in positions.items() if not tid.startswith("uno:")])
+        area = np.zeros(shape, np.uint8)
+        low = np.floor(board.min(axis=0) - WATCH_BOARD_MARGIN_MM * s).astype(int)
+        high = np.ceil(board.max(axis=0) + WATCH_BOARD_MARGIN_MM * s).astype(int)
+        cv2.rectangle(area, tuple(low), tuple(high), 1, -1)
+        thickness = round(2 * WATCH_HEADER_MARGIN_MM * s)
+        for first, last in UNO_HEADERS:
+            a, b = positions.get(f"uno:{first}"), positions.get(f"uno:{last}")
+            if a is not None and b is not None:
+                cv2.line(area, tuple(np.round(a).astype(int)), tuple(np.round(b).astype(int)), 1, thickness)
+        return area.astype(bool)
+
     def _follow_uno(self, motion: np.ndarray) -> None:
         """The Uno moved: move its pins, and move it in the earlier views too, so it doesn't look like a change."""
         self.reader.move(self.rectifier.terminal_positions())
+        self.watch = self._watch_area(self.watch.shape)
         footprint = self.rectifier.uno_footprint()
         size = (footprint.shape[1], footprint.shape[0])
         for name in ("previous", "baseline"):
@@ -170,6 +196,10 @@ class BenchVision:
                 return [], []
             indices.append(index)
             confidences.append(confidence)
+        # A jumper from one Uno pin to another is rare. A "wire" with both ends on the Uno is far
+        # likelier to be a header's edge looking shifted because the camera moved.
+        if all(self.reader.ids[i].startswith("uno:") for i in indices):
+            return [], []
         return indices, confidences
 
     def scan(self) -> dict:

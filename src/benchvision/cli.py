@@ -75,7 +75,11 @@ def cmd_session(args) -> int:
     images = session_images(Path(args.folder))
     vision = make_vision(args, images[0] if images else None)
     out = Path(args.out) if args.out else Path("out") / Path(args.folder).name
-    report = run_session(Path(args.folder), vision, args.build, out)
+    try:
+        report = run_session(Path(args.folder), vision, args.build, out)
+    except MarkersNotFound as error:
+        print(f"Calibration on the first photo failed: {error}")
+        return 1
     print(json.dumps(report["calibration"], indent=2))
     for number, step in enumerate(report["steps"], start=1):
         added = [f"{p['type']} {[lead['at'] for lead in p['leads']]}" for p in step["added"]]

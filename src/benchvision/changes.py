@@ -21,6 +21,10 @@ CHROMA_THRESHOLD = 9.0
 SHADOW_RATIO = 0.55
 MIN_BLOB_MM2 = 2.0
 MERGE_GAP_MM = 30.0
+CUT_OFF_GAP_MM = 90.0  # a wire leaving the board and reaching the Uno crosses the unwatched desk
+RESISTOR_MAX_MM = 30.0
+WIRE_END_REACH_PITCHES = 2.0
+RESISTOR_MAX_BLACK = 0.08
 HOUSING_HEIGHT_MM = 14.0
 HOUSING_RADIUS_MM = 1.0
 BLACK_L = 75.0
@@ -29,7 +33,10 @@ BLACK_WIRE_MAX_CONF = 0.45  # below the verify threshold, so black wire ends are
 CONNECTOR_MAX_MM2 = 40.0
 CONNECTOR_GAP_MM = 12.0
 COVERED_RATIO = 0.75
-OPEN_RATIO = 0.75
+PATCH_MM = 1.6
+LIGHTING_SCALE_MM = 3.0
+UNTOUCHED_DIFFERENCE = 10.0  # grey levels, averaged around a terminal
+CHANGED_DIFFERENCE = 25.0
 MIN_HOLE_SIGNAL = 6.0
 
 
@@ -41,6 +48,9 @@ class Blob:
     ends: list[np.ndarray]
     length_mm: float
     centroid: np.ndarray
+    cut_off: bool = False  # runs off the edge of the watched area, like a wire passing over the desk
+    zone: int = 0  # 0 on the breadboard, otherwise which Uno header it's at
+    black_share: float = 0.0  # share of the blob that is black, as connectors are
 
 
 @dataclass
@@ -155,6 +165,14 @@ def _blob_color(lab: np.ndarray, mask: np.ndarray) -> str:
     return color_name(lab[core if core.sum() >= 20 else mask])
 
 
+def _black_share(lab: np.ndarray, mask: np.ndarray) -> float:
+    pixels = lab[mask]
+    if len(pixels) == 0:
+        return 0.0
+    chroma = np.hypot(pixels[:, 1] - 128, pixels[:, 2] - 128)
+    return float(((pixels[:, 0] < BLACK_L) & (chroma < BLACK_CHROMA)).mean())
+
+
 def find_blobs(mask: np.ndarray, view: np.ndarray, px_per_mm: float) -> list[Blob]:
     lab = _lab(view)
     count, labels, stats, centroids = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
@@ -166,9 +184,23 @@ def find_blobs(mask: np.ndarray, view: np.ndarray, px_per_mm: float) -> list[Blo
         blob_mask = labels == index
         ends, length_px = _geodesic_ends(blob_mask)
         blobs.append(
-            Blob(blob_mask, area, _blob_color(lab, blob_mask), ends, length_px / px_per_mm, centroids[index].copy())
+            Blob(blob_mask, area, _blob_color(lab, blob_mask), ends, length_px / px_per_mm, centroids[index].copy(),
+                 black_share=_black_share(lab, blob_mask))
         )
     return blobs
+
+
+def mark_cut_off(blobs: list[Blob], watch: np.ndarray, px_per_mm: float) -> None:
+    """Flag blobs that reach the edge of the watched area, so they can join up across the gap."""
+    size = round(1.5 * px_per_mm) | 1
+    edge = watch & ~cv2.erode(watch.astype(np.uint8), np.ones((size, size), np.uint8)).astype(bool)
+    count, zones, stats, _ = cv2.connectedComponentsWithStats(watch.astype(np.uint8))
+    # The breadboard is the largest watched area; each Uno header is a separate, smaller one.
+    board_zone = int(stats[1:count, cv2.CC_STAT_AREA].argmax()) + 1 if count > 1 else 0
+    for blob in blobs:
+        blob.cut_off = bool((blob.mask & edge).any())
+        zone = int(np.bincount(zones[blob.mask]).argmax()) if blob.mask.any() else 0
+        blob.zone = 0 if zone == board_zone else zone
 
 
 def merge_pieces(blobs: list[Blob], view: np.ndarray, px_per_mm: float) -> list[Blob]:
@@ -177,7 +209,12 @@ def merge_pieces(blobs: list[Blob], view: np.ndarray, px_per_mm: float) -> list[
     groups: list[list[Blob]] = []
     for blob in sorted(blobs, key=lambda b: -b.area_mm2):
         for group in groups:
-            if group[0].color == blob.color and _gap_mm(group, blob, px_per_mm) < MERGE_GAP_MM:
+            # Only a wire from the breadboard to the Uno crosses the unwatched gap.
+            both_cut = blob.cut_off and any(
+                member.cut_off and member.zone != blob.zone and 0 in (member.zone, blob.zone) for member in group
+            )
+            limit = CUT_OFF_GAP_MM if both_cut else MERGE_GAP_MM
+            if group[0].color == blob.color and _gap_mm(group, blob, px_per_mm) < limit:
                 group.append(blob)
                 break
         else:
@@ -193,7 +230,8 @@ def merge_pieces(blobs: list[Blob], view: np.ndarray, px_per_mm: float) -> list[
         ys, xs = np.nonzero(mask)
         merged.append(
             Blob(mask, sum(b.area_mm2 for b in group), _blob_color(lab, mask), best_pair,
-                 best_distance / px_per_mm, np.array([xs.mean(), ys.mean()]))
+                 best_distance / px_per_mm, np.array([xs.mean(), ys.mean()]), any(b.cut_off for b in group),
+                 _black_share(lab, mask))
         )
     return _attach_connectors(merged, px_per_mm)
 
@@ -214,6 +252,7 @@ def _attach_connectors(blobs: list[Blob], px_per_mm: float) -> list[Blob]:
             continue
         pair, longest = _farthest_pair(host.ends + blob.ends)
         host.mask = host.mask | blob.mask
+        host.black_share = (host.black_share * host.area_mm2 + blob.black_share * blob.area_mm2) / (host.area_mm2 + blob.area_mm2)
         host.area_mm2 += blob.area_mm2
         host.ends = pair
         host.length_mm = max(host.length_mm, longest / px_per_mm)
@@ -240,6 +279,9 @@ def classify(blob: Blob) -> tuple[str, float]:
     width = blob.area_mm2 / max(blob.length_mm, 1.0)
     if blob.color == "tan" and blob.length_mm < 40:
         return "resistor", 0.7
+    # Metal-film resistors are blue. Jumper wires end in black connectors; resistors don't.
+    if blob.color == "blue" and blob.length_mm < RESISTOR_MAX_MM and blob.black_share < RESISTOR_MAX_BLACK:
+        return "resistor", 0.6
     if blob.length_mm < 13 and width > 3.3:
         return ("button", 0.6) if blob.color in ("black", "gray") else ("led", 0.6)
     if blob.length_mm >= 8:
@@ -274,16 +316,38 @@ class HoleReader:
         return smooth[ys, xs]
 
     def compare(self, before: np.ndarray, after: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Returns (covered, still_open) per terminal, between two views.
+        """Returns (covered, untouched) per terminal, between two views.
 
-        Each is False where a terminal has too little contrast to tell.
+        Covered means something now sits in or over the hole. Untouched means the hole and
+        its surroundings look just as they did, so nothing can have been plugged into it. A
+        black connector over a hole still looks like a dark hole, so darkness alone can't
+        tell, but it changes the hole's surroundings.
         """
         was = self.openness(before)
         now = self.openness(after)
         signal = was > MIN_HOLE_SIGNAL
         gain = float(np.median(now[signal] / was[signal])) if signal.any() else 1.0
         now = now / max(gain, 1e-3)
-        return signal & (now < COVERED_RATIO * was), signal & (now >= OPEN_RATIO * was)
+        difference = self.surroundings_changed(before, after)
+        covered = (signal & (now < COVERED_RATIO * was)) | (difference > CHANGED_DIFFERENCE)
+        return covered, difference < UNTOUCHED_DIFFERENCE
+
+    def surroundings_changed(self, before: np.ndarray, after: np.ndarray) -> np.ndarray:
+        """Average brightness change in a small patch around each terminal, allowing for exposure."""
+        a = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        b = cv2.cvtColor(after, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        xs = np.clip(np.round(self.points[:, 0]).astype(int), 0, a.shape[1] - 1)
+        ys = np.clip(np.round(self.points[:, 1]).astype(int), 0, a.shape[0] - 1)
+        bright = (a[ys, xs] > 20) & (b[ys, xs] > 20)
+        gain = float(np.median(a[ys, xs][bright] / b[ys, xs][bright])) if bright.any() else 1.0
+        # Subtract each image's local average, so gradual changes in lighting cancel out.
+        sigma = LIGHTING_SCALE_MM * self.px_per_mm
+        a -= cv2.GaussianBlur(a, (0, 0), sigma)
+        b = b * gain
+        b -= cv2.GaussianBlur(b, (0, 0), sigma)
+        size = max(3, round(PATCH_MM * self.px_per_mm)) | 1
+        difference = cv2.blur(np.abs(a - b), (size, size))
+        return difference[ys, xs]
 
     def near(self, point: np.ndarray, radius_px: float, free: np.ndarray) -> np.ndarray:
         distances = np.linalg.norm(self.points - point, axis=1)
@@ -335,7 +399,7 @@ def locate_wire_end(end: np.ndarray, blob: Blob, ctx: WireContext, taken: int | 
     """
     reader, geometry = ctx.reader, ctx.geometry
     radius = HOUSING_RADIUS_MM * reader.px_per_mm
-    search = np.linalg.norm(geometry.lean(end, HOUSING_HEIGHT_MM)) + 1.2 * reader.pitch_px
+    search = np.linalg.norm(geometry.lean(end, HOUSING_HEIGHT_MM)) + WIRE_END_REACH_PITCHES * reader.pitch_px
     candidates = reader.near(end, search, ctx.free & ~ctx.still_open)
     if taken is not None:
         candidates = candidates[candidates != taken]

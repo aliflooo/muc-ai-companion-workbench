@@ -30,6 +30,8 @@ MIN_HOLE_CONTRAST = 40.0  # grey levels between a hole and the plastic around it
 MIN_MATCHED_HOLES = 0.85
 MIN_MATCHED_HOLES_TRACKING = 0.4  # parts cover holes, and the reference settles which row is which
 MIN_END_ROW_HOLES = 3
+HOLE_EVIDENCE_CONTRAST = 20.0  # grey levels, for checking a spot the grid predicts
+HOLE_EVIDENCE_SHARE = 0.6  # of a typical hole's contrast on the same board
 WARN_MATCHED_HOLES = 0.9
 ORIENTATION_MIN_MARGIN = 0.25
 ORIENTATION_MIN_INK = 1.5  # below this, the board has no printed numbers to go on
@@ -282,6 +284,54 @@ def _measure_rails(blobs_mm: np.ndarray, spec: BoardSpec) -> tuple[BoardSpec, bo
     return best, True
 
 
+def _hole_contrast(gray: np.ndarray, image_points: np.ndarray, pitch_px: float) -> np.ndarray:
+    """How much darker each spot is in the middle than just around it."""
+    inner = max(3, round(0.35 * pitch_px)) | 1
+    outer = max(5, round(0.9 * pitch_px)) | 1
+    middle = cv2.blur(gray, (inner, inner)).astype(np.float32)
+    around = cv2.dilate(gray, np.ones((outer, outer), np.uint8)).astype(np.float32)
+    xs = np.round(image_points[:, 0]).astype(int)
+    ys = np.round(image_points[:, 1]).astype(int)
+    inside = (xs >= 0) & (xs < gray.shape[1]) & (ys >= 0) & (ys < gray.shape[0])
+    contrast = np.zeros(len(image_points), np.float32)
+    contrast[inside] = around[ys[inside], xs[inside]] - middle[ys[inside], xs[inside]]
+    return contrast
+
+
+def _settle_end_rows(gray, x, y, points, spec: BoardSpec, pitch_px: float) -> int:
+    """How many rows to shift the matched grid by, if an end row went undetected.
+
+    Blind detection can miss a faint end row, which leaves the grid fitting equally well one
+    row along in either direction. Checking the two candidate rows directly settles it.
+    """
+    on_board = np.isin(y, list(COLUMN_OFFSETS.values()))
+    first, last = ((x == 0) & on_board).sum(), ((x == spec.rows - 1) & on_board).sum()
+    if min(first, last) >= MIN_END_ROW_HOLES:
+        return 0
+    if max(first, last) < MIN_END_ROW_HOLES:
+        raise BoardNotFound("Both ends of the board seem to be missing. Is the whole board in frame?")
+    to_image, _ = cv2.findHomography(np.column_stack([x, y]).astype(np.float32), points.astype(np.float32), cv2.RANSAC, 0.2 * pitch_px)
+    if to_image is None:
+        raise BoardNotFound("Couldn't fit the grid of holes.")
+    offsets = np.array(sorted(COLUMN_OFFSETS.values()), float)
+    # Printed letters sit just beyond the end rows, so a candidate must be about as dark as
+    # the real holes, not merely darker than its surroundings.
+    known = _hole_contrast(gray, points[on_board & (x >= 0) & (x < spec.rows)].astype(np.float64), pitch_px)
+    needed = max(HOLE_EVIDENCE_CONTRAST, HOLE_EVIDENCE_SHARE * float(np.median(known)))
+
+    def holes_at(row: int) -> int:
+        grid = np.column_stack([np.full(len(offsets), row, float), offsets])
+        return int((_hole_contrast(gray, _project(to_image, grid), pitch_px) > needed).sum())
+
+    # The last row is missing if the first was seen, and the other way round. Either the
+    # grid is right and the missing row is just faint, or it's off by one row.
+    missing_row, shifted_row, shift = (spec.rows - 1, -1, 1) if last < first else (0, spec.rows, -1)
+    stays, moves = holes_at(missing_row), holes_at(shifted_row)
+    if max(stays, moves) < MIN_END_ROW_HOLES:
+        raise BoardNotFound("One end of the board seems to be missing. Is the whole board in frame?")
+    return 0 if stays >= moves else shift
+
+
 def find_board(gray: np.ndarray, board: str | None = None, min_matched: float = MIN_MATCHED_HOLES) -> GridFit:
     """Locate a breadboard in a grayscale image. Raises BoardNotFound if there isn't one.
 
@@ -303,9 +353,8 @@ def find_board(gray: np.ndarray, board: str | None = None, min_matched: float = 
     offset_to_column = {offset: column for column, offset in COLUMN_OFFSETS.items()}
     on_board = (x >= 0) & (x < spec.rows) & np.isin(y, list(offset_to_column))
     if min_matched >= MIN_MATCHED_HOLES:
-        first_row, last_row = (x[on_board] == 0).sum(), (x[on_board] == spec.rows - 1).sum()
-        if min(first_row, last_row) < MIN_END_ROW_HOLES:
-            raise BoardNotFound("One end of the board seems to be missing. Is the whole board in frame?")
+        x = x + _settle_end_rows(gray, x, y, points, spec, pitch)
+        on_board = (x >= 0) & (x < spec.rows) & np.isin(y, list(offset_to_column))
     image_points = points[on_board].astype(np.float32)
     board_points = np.array(
         [spec.hole_xy(offset_to_column[int(b)], int(a) + 1) for a, b in zip(x[on_board], y[on_board])], np.float32

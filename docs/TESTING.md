@@ -18,8 +18,10 @@ suits you, and point the camera straight down so that both are completely in fra
 
 **Camera tips**
 
-- Use a tripod, or rest the phone on something stable. Holding it by hand can work, but
-  a fixed camera is what the final system needs, so it's the better test.
+- **Keep the camera still between photos.** Use a tripod or phone stand, and don't turn
+  the phone between shots. The board itself is followed wherever it goes, but the wires,
+  the Uno and the desk aren't on the board's surface, so a moved camera makes them look
+  changed. Hand-held sessions read poorly for this reason.
 - Fill the frame as far as you can, since more pixels per hole means better readings.
 - Raise the camera and zoom in if you can (2x on a phone is ideal). From a close, wide
   angle, tall parts appear to lean sideways by several holes.

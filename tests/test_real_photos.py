@@ -45,6 +45,20 @@ def test_elegoo_setup_is_found_with_no_warnings(calibrated):
     assert 130 < vision.camera_height_mm < 200
 
 
+@pytest.mark.skipif(not (PHOTOS / "blink_01" / "00.jpg").exists(), reason="blink session photos aren't on this machine")
+def test_zoomed_photo_with_a_faint_end_row_still_calibrates():
+    # Taken at 2x from about 53 cm, with the last row too faint for blind detection.
+    from benchvision.session import photo_hfov
+
+    first = PHOTOS / "blink_01" / "00.jpg"
+    vision = BenchVision(hfov_deg=photo_hfov(first))
+    calibration = vision.calibrate(load_image(first))
+    assert vision.ws.board.name == "full"
+    assert calibration.orientation_confident
+    assert vision.rectifier.uno_found
+    assert 450 < vision.camera_height_mm < 600
+
+
 @needs_photos
 def test_moved_camera_and_moved_uno_are_followed(calibrated):
     vision, _ = calibrated
