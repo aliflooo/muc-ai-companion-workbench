@@ -10,3 +10,14 @@ out/
 # Photos and video stay local; only notes about them are tracked.
 data/*
 !data/README.md
+
+# The scanner's photos, results and caches stay local as well. truth.json names the
+# photos it scores; the small .json beside each photo (the zoom it was taken at) is tracked.
+captures/*.jpg
+captures/*.png
+output/
+tools/unocache/
+tools/rescache/
+
+# This machine's camera address. config.example.json shows the format.
+config.json

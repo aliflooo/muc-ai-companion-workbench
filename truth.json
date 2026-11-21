@@ -1,0 +1,982 @@
+{
+ "layout1": {
+  "note": "Holes for the wires and resistor were corrected or left unchallenged by Jason on 2026-11-12. The LED legs were never checked. The blue wire's Arduino pin is unknown: it was never confirmed, and the layout was taken apart before it could be.",
+  "photos": [
+   "captures/hd1.jpg",
+   "captures/hd2.jpg",
+   "captures/hd3_tilted.jpg",
+   "captures/hd4_notfound.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "c47",
+     "c46"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h52",
+     "h23"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "b10",
+     "d13"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-44"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "h30",
+     "h36"
+    ]
+   }
+  ],
+  "unchecked": [
+   "c47",
+   "c46"
+  ],
+  "led_leg_mm": 8.0
+ },
+ "layout2": {
+  "note": "Jason corrected this layout twice on 2026-11-12. After rechecking the board he confirmed: top green wire A+40 to a46, flat resistor g25 to i20, red wire j42 to D7. He left the standing resistor's A-36 unchallenged on the recheck. layout2_b is the same layout after the phone moved. layout2_c was taken after the detector was last tuned and scored 14 of 18 unseen.",
+  "photos": [
+   "captures/layout2_a.jpg",
+   "captures/layout2_b.jpg",
+   "captures/layout2_c.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "e45",
+     "e44"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+40",
+     "a46"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-11",
+     "f7"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "f25",
+     "uno:D6"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h16",
+     "uno:A2"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j42",
+     "uno:D7"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h46",
+     "uno:3V3"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "g25",
+     "i20"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "A-36",
+     "d44"
+    ]
+   }
+  ],
+  "unchecked": [],
+  "led_leg_mm": 8.0
+ },
+ "layout4": {
+  "note": "First layout with the narrower scope agreed on 2026-11-14: no clear LEDs, no grey wires, only solid jumpers without black connectors. Jason checked the scan on 2026-11-14 and corrected five things: top resistor a29 to a24, blue LED f58/f57, green jumper f42, red LED in row b, long red wire in 'j32' (taken as rail hole J-32: the wire ends in the bottom blue rail, and that hole looks occupied in the photo). Everything else he left unchallenged. He then confirmed the right-hand resistor as d10 to h10 (the scan said e10). One resistor end is still left out: the photo suggests i49 where the scan said i50, and he has not rechecked it. layout4_a was taken from about 454 mm at 3840x2160, about 5.8 px/mm on the board. The short red jumper was first recorded as h57 while an LED hid that end; it is g57, confirmed on layout 6 where the same wire is in plain view.",
+  "photos": [
+   "captures/layout4_a.jpg",
+   "captures/layout4_b_zoom2x.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "b23",
+     "b22"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "f58",
+     "f57"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "d22",
+     "g21"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "e36",
+     "f33"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "f42",
+     "h34"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "g57",
+     "J+46"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j14",
+     "uno:D12"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "g4",
+     "uno:A1"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-32",
+     "uno:GND2"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "a29",
+     "a24"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "d10",
+     "h10"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "J-37"
+    ]
+   }
+  ],
+  "unchecked": [],
+  "led_leg_mm": 8.0
+ },
+ "layout5": {
+  "note": "Same wires as layout 4, which Jason said he left unchanged on 2026-11-14; the LEDs and resistors were trimmed so they sit on the board and moved to new holes. The short red jumper's upper end is g57, confirmed on layout 6. Jason checked the scan of the moved parts on 2026-11-14 and corrected two: the blue LED is in b53 and c53 (it stands across the rows, not along them), and the lower resistor's left leg is in i31, not i30. He left the red LED (d28, d27) and the upper resistor (b15 to d10) as read. Taken at 2x zoom from about 45 cm. layout5_a is the photo the LED and resistor rules were tuned on; layout5_b is a second photo of the same board from the same position, taken afterwards.",
+  "photos": [
+   "captures/layout5_a.jpg",
+   "captures/layout5_b.jpg"
+  ],
+  "parts": [
+   {
+    "type": "wire",
+    "pins": [
+     "d22",
+     "g21"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "e36",
+     "f33"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "f42",
+     "h34"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "g57",
+     "J+46"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j14",
+     "uno:D12"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "g4",
+     "uno:A1"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-32",
+     "uno:GND2"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "d28",
+     "d27"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "b53",
+     "c53"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "b15",
+     "d10"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "i31",
+     "i25"
+    ]
+   }
+  ],
+  "unchecked": []
+ },
+ "layout6": {
+  "note": "Parts moved again on 2026-11-14 for an unseen test of the trimmed setup: 2x zoom, LEDs and resistors sitting on the board, bare-ended wires. Scanned with the scanner unchanged, it read 21 of 22 ends correctly, missed the top resistor's rail end and reported one false wire on the red LED's shiny edge. Jason checked the table of readings and said those two were the only mistakes he saw. A-21 for the missed end is read off the photo, not counted by him.",
+  "photos": [
+   "captures/layout6_a.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "e17",
+     "e16"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "h27",
+     "i27"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "A-21",
+     "b31"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "d12",
+     "f9"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c50",
+     "c45"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "d38",
+     "h32"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "d22",
+     "g21"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "g57",
+     "J+46"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h11",
+     "uno:A4"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-35",
+     "uno:GND1"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-17",
+     "uno:D10"
+    ]
+   }
+  ],
+  "unchecked": [
+   "A-21"
+  ]
+ },
+ "layout7": {
+  "note": "Second unseen test of the trimmed setup, 2026-11-14: parts moved again, 2x zoom, board lying at an angle in the photo. Scanned with the scanner unchanged it read 21 of 22 ends correctly. Jason confirmed the table and the mistakes: the resistor across the centre gap is e40 to h40 (the scan said i40), a black wire reported at the Arduino's SCL pin does not exist, and a loose blue wire drawn on the Arduino's USB cable does not exist either.",
+  "photos": [
+   "captures/layout7_a.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "a59",
+     "a58"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "g18",
+     "h18"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "d29",
+     "e24"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "e40",
+     "h40"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c50",
+     "c45"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "f7",
+     "g13"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "g33",
+     "h28"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h49",
+     "J+35"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "f5",
+     "uno:D4"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j25",
+     "uno:GND3"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-37",
+     "uno:A1"
+    ]
+   }
+  ],
+  "unchecked": []
+ },
+ "layout8": {
+  "note": "Third unseen test of the trimmed setup, 2026-11-14, and the first laid out like a real circuit: an orange wire into each LED and a resistor from each LED down to the ground rail, packed closely. Scanned unchanged it read 17 of 24. Jason's corrections: the orange wires do not go under the LEDs; the orange wire above the red LED was wrongly called a resistor; the green wire along row a was not recognised; the resistor below the red LED ends at i54. He first gave the second orange wire as f56; the photo showed f55, and on being asked he confirmed f55 and that everything else recorded here is correct, including the green wire (a55 to a47) and the blue LED (g58, g57), which had been read off the photo.",
+  "photos": [
+   "captures/layout8_a.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "g58",
+     "g57"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "g55",
+     "g54"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c58",
+     "f58"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c55",
+     "f55"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a55",
+     "a47"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+10",
+     "c13"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "f35",
+     "i26"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+3",
+     "uno:D10"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J+24",
+     "uno:D13"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-37",
+     "uno:A3"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "i57",
+     "J-46"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "i54",
+     "J-44"
+    ]
+   }
+  ],
+  "unchecked": []
+ },
+ "layout9": {
+  "note": "Fourth unseen test of the trimmed setup, 2026-11-14, circuit-style again: an orange wire into each LED, a resistor from the blue LED to the rail, a blue wire on from the red LED, plus four more wires. Scanned unchanged it read 21 of 24. Jason's corrections: the blue wire goes to i33 (scan said i34); the long red wire connects to J-1 (the scan drew it running on past its end and read no hole); the yellow wire goes straight to D5 (the scan drew it bending along the Arduino's edge to D0 and called it black). Asked directly afterwards, he confirmed the green wire's lower end is h18 and both LEDs are in row h, as the scan read them.",
+  "photos": [
+   "captures/layout9_a.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "h49",
+     "h48"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "h44",
+     "h43"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c49",
+     "f49"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c44",
+     "f44"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+29",
+     "b33"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "b18",
+     "h18"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "i33",
+     "j43"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j18",
+     "uno:D5"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J+2",
+     "uno:A0"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "J-1",
+     "uno:GND2"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "d33",
+     "g33"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "j48",
+     "J+42"
+    ]
+   }
+  ],
+  "unchecked": []
+ },
+ "layout10": {
+  "note": "Fifth unseen test of the trimmed setup, 2026-11-14: the Arduino moved to the far side of the board (above it in the photo), parts rearranged, and a new kind of part, a potentiometer. Jason's corrections to the unchanged scan: the long red wire was split in two and goes to Arduino GND (the GND beside AREF; the scan said AREF); the right resistor connects to j15 (scan said i16); the left resistor connects to j31 (scan said j29); the black round part is a potentiometer with pins in d25, f24 and f26 (the scan called it a cable). He named no other errors. Not explicitly checked by him: the blue LED's row, recorded as scanned (h32, h31) although the dome sits between rows h and i in the photo. layout10_a is the photo the fixes were made on; layout10_b is a second photo of the same board taken afterwards.",
+  "photos": [
+   "captures/layout10_a.jpg",
+   "captures/layout10_b.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "h16",
+     "h15"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "h32",
+     "h31"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-34",
+     "uno:GND3"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a25",
+     "uno:D8"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a15",
+     "uno:A0"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+29",
+     "b33"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-13",
+     "f16"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c49",
+     "f49"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c44",
+     "f44"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j16",
+     "j24"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "j31",
+     "j26"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "j15",
+     "J-10"
+    ]
+   },
+   {
+    "type": "potentiometer",
+    "pins": [
+     "d25",
+     "f24",
+     "f26"
+    ]
+   }
+  ],
+  "unchecked": [
+   "h32",
+   "h31"
+  ]
+ },
+ "layout11": {
+  "note": "Sixth unseen test of the trimmed setup, 2026-11-15: layout 10 with the potentiometer moved to the far left of the board and turned a quarter turn. Nothing else was moved; a clear parts box and three loose wires are on the desk. Scanned unchanged it read 24 of 27. Jason: the potentiometer is marked correctly (c56, b60, d60); the left resistor connects to j31 (scan said i31); the right resistor connects to j15 (scan said j17); the green wire at the bottom connects to j16 (the scan had that, the j17 drawn on it was the resistor's wrong end). Taken from layout 10's confirmed key and the photo, not named by Jason this time: the left resistor's other end j26 (scan said j27). Not explicitly checked by him: the blue LED's row, recorded as scanned (h32, h31).",
+  "photos": [
+   "captures/layout11_a.jpg",
+   "captures/layout11_b.jpg",
+   "captures/layout11_c.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "h16",
+     "h15"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "h32",
+     "h31"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-34",
+     "uno:GND3"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a25",
+     "uno:D8"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a15",
+     "uno:A0"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+29",
+     "b33"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-13",
+     "f16"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c49",
+     "f49"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c44",
+     "f44"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j16",
+     "j24"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "j31",
+     "j26"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "j15",
+     "J-10"
+    ]
+   },
+   {
+    "type": "potentiometer",
+    "pins": [
+     "c56",
+     "b60",
+     "d60"
+    ]
+   }
+  ],
+  "unchecked": [
+   "h32",
+   "h31"
+  ]
+ },
+ "layout12": {
+  "note": "Unseen test of the trimmed setup, 2026-11-15: layout 11 with both resistors and the potentiometer moved; wires and LEDs as before. Both resistors now stand across the centre gap. Scanned unchanged it read 24 of 27: every breadboard end right, but the Arduino was not found, so the three wires to it had no Arduino pin. Jason, shown the full table: 'it messed up the Arduino, but everything else is right'. That covers the resistors (c31 to f31, d15 to f15) and the potentiometer (b15, a11, c11) as scanned. The blue LED's row (h32, h31) was marked as doubtful in that table and he did not single it out. The three Arduino pins are carried over from layout 11 (the wires were not moved) and agree with the photo.",
+  "photos": [
+   "captures/layout12_a.jpg",
+   "captures/layout12_b.jpg",
+   "captures/layout12_c.jpg",
+   "captures/layout12_d.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "h16",
+     "h15"
+    ]
+   },
+   {
+    "type": "led",
+    "pins": [
+     "h32",
+     "h31"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-34",
+     "uno:GND3"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a25",
+     "uno:D8"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "a15",
+     "uno:A0"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A+29",
+     "b33"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "A-13",
+     "f16"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c49",
+     "f49"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "c44",
+     "f44"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "j16",
+     "j24"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "c31",
+     "f31"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "d15",
+     "f15"
+    ]
+   },
+   {
+    "type": "potentiometer",
+    "pins": [
+     "b15",
+     "a11",
+     "c11"
+    ]
+   }
+  ]
+ }
+}
