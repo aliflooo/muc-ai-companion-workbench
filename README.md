@@ -4,9 +4,9 @@ A chat-first lab assistant for beginners building breadboard circuits. It plans 
 watches the bench through an overhead camera and a sensing breadboard, and checks each step
 with the student.
 
-> **Demo data only.** There is no backend yet. Camera frames are SVG stand-ins, board readings
-> are fixed numbers, and the assistant's replies are scripted. Everything runs in the browser,
-> and nothing leaves it.
+> Typed messages and suggested chat replies go to Claude through the Python backend with
+> the current lab, step, materials and recent conversation. Guided bench checks, camera
+> frames and board readings use demo data.
 
 ## Layout
 
@@ -41,6 +41,22 @@ Requires Node 20.19+ (Node 22 recommended; see `.nvmrc`).
 npm ci
 npm run dev        # http://localhost:5173
 ```
+
+With Python 3.10 or newer, start the backend from the repository root in a second PowerShell terminal.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --reload-dir backend --port 8000
+```
+
+Set `ANTHROPIC_API_KEY` in the root `.env` for chat and image analysis. Restart the backend
+after editing this file. You can select a model with `CLAUDE_MODEL`.
+Open [the Lab 3 chat](http://localhost:5173/?scene=check) and try “I swapped in a 220 and
+it didn't do anything.” To try a real photo in the [API docs](http://localhost:8000/docs),
+upload a close-up JPEG, PNG or WebP (up to 5 MiB) as `image` to `POST /api/vision/analyze`.
+Pass the returned JSON object as `vision` alongside your `message` in `POST /api/assist`.
+Supply a fresh photo after swapping a component.
 
 ## Scripts
 
@@ -82,7 +98,7 @@ src/
   main.jsx              Entry: fonts, styles, <App />
   App.jsx               Shell: reducer, simulated check timer, number-key shortcuts
   state/session.js      The whole demo flow as a reducer (scenes, handlers, ?scene= presets)
-  assistant/replies.js  Scripted answers to free-text questions
+  assistant/replies.js  Scripted replies used to populate demo presets
   data/lab.js           Lab content, camera boxes and crops, readings, sketch
   components/
     AppBar.jsx          Project switcher, phases, bench status, reset
@@ -97,8 +113,8 @@ src/
 
 ### How the flow works
 
-Every user action is dispatched to `reducer` in `src/state/session.js`, which appends chat
-messages. Messages are `assistant`, `you`, `activity`, `divider` or `runlog`, and assistant
+Chat messages go to `/api/assist`. The reducer in `src/state/session.js` handles the guided
+controls. Messages are `assistant`, `you`, `activity`, `divider` or `runlog`, and assistant
 messages carry typed `blocks`. A long-running check sets `state.pending`, and `App` resolves it
 after ~1 s so the UI can show *Checking…*. Because the session is a pure reducer, each
 `?scene=` preset is just a list of actions replayed from the start.

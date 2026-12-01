@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer } from 'react';
 import { reducer, initFromPreset } from './state/session.js';
+import { LAB3, LAB4, sketch, serialLog } from './data/lab.js';
 import { clock } from './lib/clock.js';
 import { AppBar } from './components/AppBar.jsx';
 import { Sidebar } from './components/sidebar/Sidebar.jsx';
@@ -22,14 +23,84 @@ function openOptions(state) {
   return null;
 }
 
+function chatRequest(state, message) {
+  const debugging = state.scene === 'debug';
+  const lab = debugging ? LAB4 : LAB3;
+  const building = state.scene === 'build' || state.scene === 'test';
+  const steps = (lab.steps ?? lab.tests).map(step => step.text);
+  const turns = state.messages.filter(m => m.kind === 'you' || m.kind === 'assistant').slice(-12);
+  const firstUser = turns.findIndex(m => m.kind === 'you');
+  const pin = state.debug.fixedBy === 'code' ? 11 : 12;
+  return {
+    message, project: `${lab.label} · ${lab.title}`,
+    mode: debugging ? 'debug' : ['home', 'plan'].includes(state.scene) ? 'plan' : 'guide',
+    steps, current_step: building ? state.build.step : null,
+    completed_steps: steps.flatMap((_, i) => (
+      state.scene === 'done' || (building && state.build.statuses[i + 1] === 'done') ? [i + 1] : []
+    )),
+    materials: { simulated: true, required: lab.parts ?? [], extras: lab.extras ?? [] },
+    context: {
+      phase: state.scene, simulated: true,
+      opening_prompt: firstUser < 0 ? turns.at(-1)?.text : undefined,
+      ...(debugging ? { sketch: sketch(pin).join('\n'), serial: serialLog(pin) } : {}),
+    },
+    history: firstUser < 0 ? [] : turns.slice(firstUser).map(m => ({
+      role: m.kind === 'you' ? 'user' : 'assistant',
+      content: [m.text, ...(m.blocks ?? []).filter(b => b.type === 'note').map(b => b.text)].join('\n').slice(0, 16000),
+    })),
+  };
+}
+
+function chatReducer(state, action) {
+  if (action.type === 'say') {
+    const text = action.text.trim();
+    if (!text || state.pending) return state;
+    const user = { kind: 'you', id: state.seq + 1, text };
+    return {
+      ...state, seq: user.id, messages: [...state.messages, user],
+      pending: { on: 'ai', label: 'Asking the assistant…', request: chatRequest(state, text) },
+    };
+  }
+  if (action.type === 'chat-reply') {
+    if (state.pending?.on !== 'ai' || state.pending !== action.pending) return state;
+    const { data, error } = action;
+    const notes = data ? [...data.checklist, data.next_action, ...data.warnings].map(text => ({ type: 'note', text })) : [];
+    const reply = { kind: 'assistant', id: state.seq + 1, time: action.time, text: error ?? data.message, blocks: notes };
+    return { ...state, seq: reply.id, pending: null, messages: [...state.messages, reply] };
+  }
+  if (action.type === 'resolve' && (state.pending !== action.pending || state.pending?.on === 'ai')) return state;
+  return reducer(state, action);
+}
+
 export default function App() {
-  const [state, rawDispatch] = useReducer(reducer, null, () => initFromPreset(initialScene(), clock()));
+  const [state, rawDispatch] = useReducer(chatReducer, null, () => initFromPreset(initialScene(), clock()));
   const dispatch = useCallback(action => rawDispatch({ ...action, time: clock() }), []);
 
-  // Resolve simulated camera / board checks after a short delay.
   useEffect(() => {
-    if (!state.pending) return undefined;
-    const id = setTimeout(() => dispatch({ type: 'resolve' }), CHECK_DELAY_MS);
+    const pending = state.pending;
+    if (!pending) return undefined;
+    if (pending.on === 'ai') {
+      const controller = new AbortController();
+      async function getReply() {
+        try {
+          const response = await fetch('http://localhost:8000/api/assist', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(pending.request), signal: controller.signal,
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Assistant request failed.');
+          dispatch({ type: 'chat-reply', pending, data });
+        } catch (err) {
+          if (!controller.signal.aborted) {
+            const detail = err instanceof TypeError ? 'Could not reach the backend on port 8000.' : err.message;
+            dispatch({ type: 'chat-reply', pending, error: `Assistant error: ${detail}` });
+          }
+        }
+      }
+      getReply();
+      return () => controller.abort();
+    }
+    const id = setTimeout(() => dispatch({ type: 'resolve', pending }), CHECK_DELAY_MS);
     return () => clearTimeout(id);
   }, [state.pending, dispatch]);
 
