@@ -137,7 +137,7 @@ function enterDone(state, t) {
   s = divider(s, `Lab 3 complete · ${t}`);
   s = say(s, 'That’s the lab done — the LED is lit and every check passed.', t, [
     { type: 'summary' },
-    actions('done-next', [{ id: 'lab4', label: 'Start Lab 4 · Three LEDs', primary: true, icon: 'chev-right' }, { id: 'save', label: 'Save notes', icon: 'book' }]),
+    actions('done-next', [{ id: 'save', label: 'Save notes', icon: 'book' }]),
   ]);
   return say(s, 'One quick question for the course study: how hard did this lab feel?', t, [{ type: 'rating', key: key('rating'), on: 'rating', answer: null }]);
 }
@@ -200,7 +200,6 @@ const HANDLERS = {
     return say(s, 'The board says current is flowing, so let’s rule out the simple things: is the long leg in row 3, and are you looking straight down at it? Some red LEDs are dim from the side.', t, [ledQuestion()]);
   },
   'done-next'(s, value, t) {
-    if (value === 'lab4') return enter(s, 'debug', t);
     return say(you(s, 'Save notes'), 'Saved with this session (demo only — nothing leaves the browser yet).', t);
   },
   rating(s, value, t) {
@@ -230,7 +229,7 @@ const RESOLVERS = {
       ['Plan', 'done', 'Wiring — rows 1, 3, 4 and 8 all exist on your board'],
       ['Plan', 'done', 'Current — (5 V − 2 V) ÷ 220Ω ≈ 13.6 mA, under the LED’s 20 mA limit'],
     ]);
-    return say({ ...s, tab: 'plan' }, 'Here’s the plan — it’s on the right. Next I’ll look at your table to make sure you have everything.', t, [
+    return say({ ...s, tab: 'plan' }, 'Here’s the plan: connect the + rail to row 1 and the − rail to row 8. Place a 220Ω resistor across rows 1 and 3, the LED across rows 3 (+) and 4 (−), and a jumper from row 4 to row 8. Next I’ll check your parts.', t, [
       actions('plan-next', [{ id: 'approve', label: 'Looks good — check my parts', primary: true, icon: 'check' }, { id: 'change', label: 'Change something' }]),
     ]);
   },

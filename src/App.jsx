@@ -1,3 +1,5 @@
+import { MOCK_MODE } from './state/mode.js';
+import { initLive, liveReducer } from './state/live.js';
 import { useCallback, useEffect, useReducer } from 'react';
 import { reducer, initFromPreset } from './state/session.js';
 import { LAB3, LAB4, sketch, serialLog } from './data/lab.js';
@@ -11,7 +13,7 @@ import { ContextPanel } from './components/panel/ContextPanel.jsx';
 const CHECK_DELAY_MS = 1100;
 
 function initialScene() {
-  return new URLSearchParams(window.location.search).get('scene') || 'home';
+  return 'check';
 }
 
 /** The last numbered question in the thread that is still waiting for an answer. */
@@ -52,6 +54,9 @@ function chatRequest(state, message) {
 }
 
 function chatReducer(state, action) {
+  if (!MOCK_MODE) return liveReducer(state, action);
+  if (action.type === 'go' || action.type === 'preset') return state;
+  if (action.type === 'reset') return initFromPreset('check', action.time);
   if (action.type === 'say') {
     const text = action.text.trim();
     if (!text || state.pending) return state;
@@ -73,7 +78,7 @@ function chatReducer(state, action) {
 }
 
 export default function App() {
-  const [state, rawDispatch] = useReducer(chatReducer, null, () => initFromPreset(initialScene(), clock()));
+  const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : initLive());
   const dispatch = useCallback(action => rawDispatch({ ...action, time: clock() }), []);
 
   useEffect(() => {
@@ -121,7 +126,7 @@ export default function App() {
   }, [state, dispatch]);
 
   return (
-    <div className="app">
+    <div className={`app${MOCK_MODE ? ' mock-mode' : ''}`}>
       <AppBar state={state} dispatch={dispatch} />
       <div className="cols">
         <Sidebar state={state} dispatch={dispatch} />

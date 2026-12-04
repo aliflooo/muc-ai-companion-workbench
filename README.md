@@ -70,20 +70,7 @@ Supply a fresh photo after swapping a component.
 
 ## Walking through the demo
 
-Start on **Home** and click **Light an LED**, or open any scene directly with `?scene=`:
-
-| URL | Scene |
-| --- | --- |
-| `/?scene=home` | Home: resume card, reference builds, bench check |
-| `/?scene=setup` | Bench setup: calibration from one frame; asks you to confirm the + rail |
-| `/?scene=plan` | Planning: the assistant drafts and validates a build spec |
-| `/?scene=parts` | Parts check: matches the table against the plan and flags the look-alike 10kΩ |
-| `/?scene=unsure` | Build step 3: the camera can't see the LED legs, so it asks you |
-| `/?scene=check` | Build step 5: wrong resistor caught by camera + current reading |
-| `/?scene=map` | Same failure, explained with a band decoder and the board map |
-| `/?scene=test` | Power on: live current chart, last check is yours |
-| `/?scene=done` | Session summary, what you practised, difficulty rating |
-| `/?scene=debug` | Lab 4: debugging a sketch that drives the wrong pin |
+The app opens directly into Lab 3. Mock mode starts at the resistor troubleshooting example; normal mode starts with an empty conversation. Other lab and scene selection options are disabled. Reset demo restores the Lab 3 example; New session clears the real conversation.
 
 Things to try during a build: type *done* (or click the suggested reply), answer with the
 number keys, ask *"how do I read bands?"* or *"why 13 mA?"*, click **Show me on camera**,
@@ -121,3 +108,7 @@ after ~1 s so the UI can show *Checking…*. Because the session is a pure reduc
 
 To connect real hardware later, replace the `RESOLVERS` in `session.js` with calls to the
 camera and board services. The message and block shapes can stay the same.
+
+## Mock mode and normal mode
+
+Copy `.env.example` to `.env` (or add the setting to your existing `.env` without overwriting backend secrets). Set `VITE_MOCK_MODE=true` for demo presets, or `false` for a fresh real session (default). Restart Vite after changing it. Mock mode retains the existing Claude chat integration and scripted demo controls. Normal mode ignores scene URL presets, starts with no chat or checklist, sends messages to the existing `/api/assist` endpoint without simulated evidence, and displays the first planning checklist returned by Claude. Checkboxes are self-reported, not verified. Camera integration is not implemented here. The backend is unchanged. Never prefix API keys with VITE_.
