@@ -116,11 +116,17 @@ class LiveView:
         return {"video": watch.live(now), "reading": watch.reading is not None, "session": int(watch.began),
                 "tone": self._tones.get(colour, "busy"), "message": message}
 
-    def reading(self) -> dict[str, Any] | None:
-        """The scanner's result for the reading now drawn (detector JSON), or None when there is none."""
+    def reading(self) -> tuple[dict[str, Any], float] | None:
+        """The reading now drawn, as (the scanner's result, how many seconds old its photo is).
+
+        The result is detector JSON. None when there is no reading: the camera is not
+        running, or no photo has shown the board lately.
+        """
         watch = self._watch
         reading = watch.reading if watch is not None else None
-        return reading.result if reading is not None else None
+        if reading is None:
+            return None
+        return reading.result, max(0.0, time.time() - reading.taken)
 
     def picture(self, view: str, width: int, after: Any = None, wait: float = 1.0) -> tuple[Any, bytes] | None:
         """The view as it is now, as (stamp, JPEG bytes). Asking keeps the camera running.

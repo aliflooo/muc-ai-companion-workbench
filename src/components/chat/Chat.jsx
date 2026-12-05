@@ -23,7 +23,7 @@ function Message({ message, state, dispatch }) {
       return (
         <div className="msg-assistant">
           <div className="msg-body">
-            <div className="msg-meta"><b>Lab assistant</b><time>{message.time}</time></div>
+            <div className="msg-meta"><b>Lab assistant</b><time>{message.time}</time>{message.seen && <span className="msg-seen">{message.seen}</span>}</div>
             <p><Rich text={message.text} /></p>
             {message.blocks?.map((b, i) => <Block key={b.key || i} block={b} state={state} dispatch={dispatch} />)}
           </div>

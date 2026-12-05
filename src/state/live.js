@@ -16,6 +16,29 @@ export function liveRequest(state, message) {
   };
 }
 
+/**
+ * The request with the bench camera's latest reading as `vision`, when the live view has one.
+ * The reading comes from a photo some seconds old, so its age goes along in the context.
+ * Without a reading (camera off, or no board in sight) the question goes as it is.
+ */
+export async function withLiveReading(request, signal) {
+  try {
+    const response = await fetch('http://localhost:8000/api/vision/live/reading', { signal });
+    if (!response.ok) return request;
+    const { vision, age_seconds: age } = await response.json();
+    return { ...request, vision, context: { ...request.context, camera_available: true, vision_age_seconds: Math.round(age) } };
+  } catch {
+    return request; // if the backend is down, the question itself will say so
+  }
+}
+
+/** What to say on a reply about the reading its question carried. */
+export function readingSent(request) {
+  if (!request.context.camera_available) return 'No bench reading sent';
+  const parts = request.vision.parts?.length ?? 0;
+  return `Bench reading sent: ${parts} part${parts === 1 ? '' : 's'}, photo ${request.context.vision_age_seconds} s old`;
+}
+
 export function liveReducer(state, action) {
   if (action.type === 'reset') return initLive();
   if (action.type === 'go' || action.type === 'preset') return state;
@@ -31,7 +54,7 @@ export function liveReducer(state, action) {
     const { data, error } = action;
     const notes = data ? [...data.checklist, data.next_action, ...data.warnings].filter(Boolean).map(text => ({ type: 'note', text })) : [];
     const steps = !state.steps.length && state.pending.request.mode === 'plan' && data?.checklist?.length ? data.checklist : state.steps;
-    return { ...state, steps, pending: null, seq: state.seq + 1, messages: [...state.messages, { kind: 'assistant', id: state.seq + 1, time: action.time, text: error ?? data.message, error: Boolean(error), blocks: notes }] };
+    return { ...state, steps, pending: null, seq: state.seq + 1, messages: [...state.messages, { kind: 'assistant', id: state.seq + 1, time: action.time, text: error ?? data.message, error: Boolean(error), blocks: notes, seen: error ? undefined : action.seen }] };
   }
   return state;
 }

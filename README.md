@@ -71,11 +71,11 @@ the breadboard holes or Arduino pins its ends are in out. It is classical comput
 | `GET /api/vision/scan/picture` | The latest scan's photo with every part and pin drawn on it (JPEG). |
 | `GET /api/vision/live` | The live view: the camera's video with the latest reading drawn over it, as pictures for an `<img>` (`multipart/x-mixed-replace`). `view` is `camera` or `close-up`, `width` is 320 to 1920. |
 | `GET /api/vision/live/status` | Whether the live view has video, and one line on what it shows. Asking keeps the camera running. |
-| `GET /api/vision/live/reading` | The reading the live view is drawing, as detector JSON. 404 while there is none. |
+| `GET /api/vision/live/reading` | The reading the live view is drawing: `{"vision": detector JSON, "age_seconds": age of its photo}`. 404 while there is none. |
 
-Both scan endpoints and the live reading return the detector JSON that the assistant prompt
-describes. Pass it as `vision` in `POST /api/assist`. `vision/mock/` has sample results, and
-`vision/mock/README.md` explains the format.
+Both scan endpoints return the detector JSON that the assistant prompt describes, and the live
+reading has it under `vision`. Pass it as `vision` in `POST /api/assist`. `vision/mock/` has
+sample results, and `vision/mock/README.md` explains the format.
 
 In normal mode the Overhead camera panel shows the live view (`src/components/panel/LiveCamera.jsx`,
 `backend/live_view.py`). The video is for showing only: each reading comes from a full-resolution
@@ -93,8 +93,11 @@ and names parts lying loose on the desk. It does not read LED polarity or resist
 `vision/evaluate.py` scores it against the boards recorded in `vision/truth.json`; the photos
 those name are kept out of git.
 
-The chat does not send a reading yet: the frontend still passes an empty `vision` to
-`POST /api/assist`.
+In normal mode each chat question carries the live view's latest reading: the frontend fetches
+it just before `POST /api/assist` and sends it as `vision`, with `context.camera_available` true
+and the photo's age as `context.vision_age_seconds` (`withLiveReading` in `src/state/live.js`).
+The reply's header says what was sent. With no reading (camera off, or no board in sight) the
+question goes with an empty `vision`, as before. Mock mode sends no reading.
 
 ## Scripts
 

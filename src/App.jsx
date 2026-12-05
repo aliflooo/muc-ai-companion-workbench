@@ -1,5 +1,5 @@
 import { MOCK_MODE } from './state/mode.js';
-import { initLive, liveReducer } from './state/live.js';
+import { initLive, liveReducer, readingSent, withLiveReading } from './state/live.js';
 import { useCallback, useEffect, useReducer } from 'react';
 import { reducer, initFromPreset } from './state/session.js';
 import { LAB3, LAB4, sketch, serialLog } from './data/lab.js';
@@ -88,13 +88,15 @@ export default function App() {
       const controller = new AbortController();
       async function getReply() {
         try {
+          // Outside the mock demo each question carries what the bench camera last read
+          const request = MOCK_MODE ? pending.request : await withLiveReading(pending.request, controller.signal);
           const response = await fetch('http://localhost:8000/api/assist', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(pending.request), signal: controller.signal,
+            body: JSON.stringify(request), signal: controller.signal,
           });
           const data = await response.json();
           if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Assistant request failed.');
-          dispatch({ type: 'chat-reply', pending, data });
+          dispatch({ type: 'chat-reply', pending, data, seen: MOCK_MODE ? undefined : readingSent(request) });
         } catch (err) {
           if (!controller.signal.aborted) {
             const detail = err instanceof TypeError ? 'Could not reach the backend on port 8000.' : err.message;
