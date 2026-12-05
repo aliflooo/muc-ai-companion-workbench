@@ -124,7 +124,7 @@ class Shapes:
     sockets: np.ndarray
     objects: list
     parts: list                 # (kind, name, [centre lines], [(xy, label, plugged in)], box corners) for each part in the circuit
-    loose: list                 # (kind, [centre lines]) for each part lying loose
+    loose: list                 # (kind, [centre lines], name or None) for each part lying loose; only things told by their look are named
     centre: np.ndarray          # middle of the board
     close_up: tuple             # x0, y0, x1, y1 of the board, the Arduino's sockets and a little desk
 
@@ -140,21 +140,27 @@ def shapes(scan):
         lines = [np.asarray(path, dtype=np.float32) for path in [p.path] + getattr(p, "extra_paths", [])
                  if path is not None and len(path) > 1]
         lines = [cv2.approxPolyDP(line.reshape(-1, 1, 2), 1.0, False).reshape(-1, 2) for line in lines]
+        # A motor, a fan, or an LED, resistor or potentiometer lying loose: drawn as its outline
+        outline = getattr(p, "outline", None)
+        if outline is not None:
+            ring = cv2.approxPolyDP(np.asarray(outline, dtype=np.float32).reshape(-1, 1, 2), 2.0, True).reshape(-1, 2)
+            lines.append(np.concatenate([ring, ring[:1]]))
         if i >= in_circuit:
-            loose.append((p.kind, lines))
+            loose.append((p.kind, lines, detect.part_name(p) if outline is not None else None))
             continue
         pins = []
         for pin in p.pins:
             if pin.xy is None:
                 continue
+            mark = detect._POLARITY_MARKS.get(pin.role, "")  # a motor's positive and negative leads
             if pin.socket is not None:
-                pins.append((pin.xy, f"uno {pin.socket}", True))
+                pins.append((pin.xy, f"uno {pin.socket}{mark}", True))
             elif pin.hole is not None:
-                pins.append((pin.xy, pin.hole.label, True))
+                pins.append((pin.xy, pin.hole.label + mark, True))
             else:
-                pins.append((pin.xy, pin.target, False))
+                pins.append((pin.xy, pin.target + mark, False))
         x, y, w, h = p.box
-        parts.append((p.kind, f"{p.kind} {p.color}", lines, pins, np.float32([[x, y], [x + w, y + h]])))
+        parts.append((p.kind, detect.part_name(p), lines, pins, np.float32([[x, y], [x + w, y + h]])))
     x0, y0, x1, y1 = detect.face(grid, scan.scene_img.shape)
     centre = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
     sockets = scan.uno.sockets if scan.uno is not None else np.zeros((0, 2), np.float32)
@@ -332,9 +338,9 @@ def draw_reading(canvas, s, T, show_holes=True, show_names=True):
                     cv2.circle(canvas, (int(x), int(y)), 1, colour, -1, cv2.LINE_AA)
     outlines = [_project(T, c).round().astype(np.int32) for c in s.objects]
     cv2.polylines(canvas, outlines, True, (200, 200, 0), 2, cv2.LINE_AA)
-    for kind, lines in s.loose:
+    for kind, lines, name in s.loose:
         cv2.polylines(canvas, [_project(T, line).round().astype(np.int32) for line in lines], False,
-                      detect._KIND_COLORS[kind], 1, cv2.LINE_AA)
+                      detect._KIND_COLORS[kind], 2 if name else 1, cv2.LINE_AA)
 
     ring = max(4, int(round(0.42 * unit)))
     scale = float(np.clip(0.3 + unit / 80, 0.42, 0.65))
@@ -380,6 +386,17 @@ def draw_reading(canvas, s, T, show_holes=True, show_names=True):
         h += base
         spots = [(x0, y0 - h - 6), (x0, y1 + 6), (x1 - w, y0 - h - 6), (x1 - w, y1 + 6),
                  (x1 + 6, (y0 + y1 - h) / 2), (x0 - w - 6, (y0 + y1 - h) / 2)]
+        _, (cx, cy) = _free_spot(taken, spots, (w, h), within)
+        taken.append((cx, cy, cx + w, cy + h))
+        labels.append((name, (cx, cy), scale, detect._KIND_COLORS[kind], 2))
+    for kind, lines, name in s.loose:
+        if not (name and show_names and lines):
+            continue
+        points = np.concatenate([_project(T, line) for line in lines])
+        (x0, y0), (x1, y1) = points.min(axis=0), points.max(axis=0)
+        (w, h), base = cv2.getTextSize(name, FONT, scale, 2)
+        h += base
+        spots = [(x0, y0 - h - 6), (x0, y1 + 6), (x1 - w, y0 - h - 6), (x1 - w, y1 + 6), ((x0 + x1 - w) / 2, (y0 + y1 - h) / 2)]
         _, (cx, cy) = _free_spot(taken, spots, (w, h), within)
         taken.append((cx, cy, cx + w, cy + h))
         labels.append((name, (cx, cy), scale, detect._KIND_COLORS[kind], 2))

@@ -1,0 +1,318 @@
+{
+  "board_found": true,
+  "board": {
+    "size": "full",
+    "px_per_hole": 27.7,
+    "grid_score": 1.0,
+    "row_1_side": "right",
+    "camera_height_mm": 474
+  },
+  "arduino": {
+    "found": true,
+    "sockets_matched": 22
+  },
+  "parts": [
+    {
+      "type": "led",
+      "color": "red",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "h16",
+          "net": "row 16 f-j",
+          "offset_pitches": 0.33
+        },
+        {
+          "target": "breadboard",
+          "hole": "h15",
+          "net": "row 15 f-j",
+          "offset_pitches": 0.33
+        }
+      ],
+      "confidence": 0.27,
+      "notes": [
+        "legs are hidden under the dome; holes estimated from where the body stands"
+      ]
+    },
+    {
+      "type": "led",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "h32",
+          "net": "row 32 f-j",
+          "offset_pitches": 0.37
+        },
+        {
+          "target": "breadboard",
+          "hole": "h31",
+          "net": "row 31 f-j",
+          "offset_pitches": 0.37
+        }
+      ],
+      "confidence": 0.23,
+      "notes": [
+        "legs are hidden under the dome; holes estimated from where the body stands"
+      ]
+    },
+    {
+      "type": "wire",
+      "color": "red",
+      "pins": [
+        {
+          "target": "arduino",
+          "pin": "GND3",
+          "net": "uno:GND3"
+        },
+        {
+          "target": "breadboard",
+          "hole": "A-34",
+          "net": "rail A-",
+          "offset_pitches": 0.17
+        }
+      ],
+      "confidence": 0.56,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "orange",
+      "pins": [
+        {
+          "target": "arduino",
+          "pin": "D8",
+          "net": "uno:D8"
+        },
+        {
+          "target": "breadboard",
+          "hole": "a25",
+          "net": "row 25 a-e",
+          "offset_pitches": 0.08
+        }
+      ],
+      "confidence": 0.86,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "green",
+      "pins": [
+        {
+          "target": "arduino",
+          "pin": "A0",
+          "net": "uno:A0"
+        },
+        {
+          "target": "breadboard",
+          "hole": "a15",
+          "net": "row 15 a-e",
+          "offset_pitches": 0.19
+        }
+      ],
+      "confidence": 0.04,
+      "notes": [
+        "Arduino A0 could also be VIN"
+      ]
+    },
+    {
+      "type": "wire",
+      "color": "red",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "A+29",
+          "net": "rail A+",
+          "offset_pitches": 0.03
+        },
+        {
+          "target": "breadboard",
+          "hole": "b33",
+          "net": "row 33 a-e",
+          "offset_pitches": 0.01
+        }
+      ],
+      "confidence": 0.96,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "A-13",
+          "net": "rail A-",
+          "offset_pitches": 0.19
+        },
+        {
+          "target": "breadboard",
+          "hole": "f16",
+          "net": "row 16 f-j",
+          "offset_pitches": 0.12
+        }
+      ],
+      "confidence": 0.69,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "orange",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "c49",
+          "net": "row 49 a-e",
+          "offset_pitches": 0.07
+        },
+        {
+          "target": "breadboard",
+          "hole": "f49",
+          "net": "row 49 f-j",
+          "offset_pitches": 0.02
+        }
+      ],
+      "confidence": 0.88,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "orange",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "c44",
+          "net": "row 44 a-e",
+          "offset_pitches": 0.05
+        },
+        {
+          "target": "breadboard",
+          "hole": "f44",
+          "net": "row 44 f-j",
+          "offset_pitches": 0.2
+        }
+      ],
+      "confidence": 0.67,
+      "notes": []
+    },
+    {
+      "type": "resistor",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "c31",
+          "net": "row 31 a-e",
+          "offset_pitches": 0.0
+        },
+        {
+          "target": "breadboard",
+          "hole": "f31",
+          "net": "row 31 f-j",
+          "offset_pitches": 0.07
+        }
+      ],
+      "confidence": 0.89,
+      "notes": []
+    },
+    {
+      "type": "resistor",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "d15",
+          "net": "row 15 a-e",
+          "offset_pitches": 0.0
+        },
+        {
+          "target": "breadboard",
+          "hole": "f15",
+          "net": "row 15 f-j",
+          "offset_pitches": 0.07
+        }
+      ],
+      "confidence": 0.89,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "green",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "j16",
+          "net": "row 16 f-j",
+          "offset_pitches": 0.11
+        },
+        {
+          "target": "breadboard",
+          "hole": "j24",
+          "net": "row 24 f-j",
+          "offset_pitches": 0.09
+        }
+      ],
+      "confidence": 0.81,
+      "notes": []
+    },
+    {
+      "type": "potentiometer",
+      "color": "black",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "b15",
+          "net": "row 15 a-e",
+          "offset_pitches": 0.15,
+          "role": "wiper"
+        },
+        {
+          "target": "breadboard",
+          "hole": "a11",
+          "net": "row 11 a-e",
+          "offset_pitches": 0.13,
+          "role": "end"
+        },
+        {
+          "target": "breadboard",
+          "hole": "c11",
+          "net": "row 11 a-e",
+          "offset_pitches": 0.15,
+          "role": "end"
+        }
+      ],
+      "confidence": 0.75,
+      "notes": []
+    }
+  ],
+  "loose": [
+    {
+      "type": "wire",
+      "color": "yellow",
+      "pins": [
+        {
+          "target": "free"
+        },
+        {
+          "target": "object"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "red",
+      "pins": [
+        {
+          "target": "object"
+        },
+        {
+          "target": "out of view"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+{
+  "board_found": true,
+  "board": {
+    "size": "half",
+    "px_per_hole": 35.5,
+    "grid_score": 1.0,
+    "row_1_side": "right",
+    "camera_height_mm": 368
+  },
+  "arduino": {
+    "found": true,
+    "sockets_matched": 31
+  },
+  "parts": [
+    {
+      "type": "led",
+      "color": "red",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "f19",
+          "net": "row 19 f-j",
+          "offset_pitches": 0.14
+        },
+        {
+          "target": "breadboard",
+          "hole": "f18",
+          "net": "row 18 f-j",
+          "offset_pitches": 0.14
+        }
+      ],
+      "confidence": 0.46,
+      "notes": [
+        "legs are hidden under the dome; holes estimated from where the body stands"
+      ]
+    },
+    {
+      "type": "wire",
+      "color": "red",
+      "pins": [
+        {
+          "target": "arduino",
+          "pin": "GND3",
+          "net": "uno:GND3"
+        },
+        {
+          "target": "breadboard",
+          "hole": "i8",
+          "net": "row 8 f-j",
+          "offset_pitches": 0.04
+        }
+      ],
+      "confidence": 0.69,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "red",
+      "pins": [
+        {
+          "target": "arduino",
+          "pin": "D9",
+          "net": "uno:D9"
+        },
+        {
+          "target": "breadboard",
+          "hole": "i2",
+          "net": "row 2 f-j",
+          "offset_pitches": 0.11
+        }
+      ],
+      "confidence": 0.69,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "h18",
+          "net": "row 18 f-j",
+          "offset_pitches": 0.04
+        },
+        {
+          "target": "breadboard",
+          "hole": "J-10",
+          "net": "rail J-",
+          "offset_pitches": 0.05
+        }
+      ],
+      "confidence": 0.92,
+      "notes": []
+    },
+    {
+      "type": "resistor",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "i19",
+          "net": "row 19 f-j",
+          "offset_pitches": 0.0
+        },
+        {
+          "target": "breadboard",
+          "hole": "J+19",
+          "net": "rail J+",
+          "offset_pitches": 0.0
+        }
+      ],
+      "confidence": 1.0,
+      "notes": []
+    },
+    {
+      "type": "fan",
+      "color": "yellow",
+      "pins": [],
+      "confidence": 0.6,
+      "notes": [
+        "on the motor's shaft"
+      ],
+      "attached_to": "motor"
+    },
+    {
+      "type": "motor",
+      "color": "silver",
+      "pins": [
+        {
+          "target": "breadboard",
+          "hole": "d30",
+          "net": "row 30 a-e",
+          "offset_pitches": 0.0,
+          "role": "positive",
+          "lead": "red"
+        },
+        {
+          "target": "breadboard",
+          "hole": "b27",
+          "net": "row 27 a-e",
+          "offset_pitches": 0.0,
+          "role": "negative",
+          "lead": "black"
+        }
+      ],
+      "confidence": 0.6,
+      "notes": [
+        "b27 could also be b26"
+      ]
+    }
+  ],
+  "loose": [
+    {
+      "type": "wire",
+      "color": "yellow",
+      "pins": [
+        {
+          "target": "out of view"
+        },
+        {
+          "target": "free"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "yellow",
+      "pins": [
+        {
+          "target": "out of view"
+        },
+        {
+          "target": "free"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "red",
+      "pins": [
+        {
+          "target": "free"
+        },
+        {
+          "target": "free"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    },
+    {
+      "type": "wire",
+      "color": "blue",
+      "pins": [
+        {
+          "target": "free"
+        },
+        {
+          "target": "free"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    },
+    {
+      "type": "resistor",
+      "color": "blue",
+      "pins": [],
+      "confidence": 0.5,
+      "notes": [
+        "lying loose on the desk"
+      ]
+    },
+    {
+      "type": "wire",
+      "color": "green",
+      "pins": [
+        {
+          "target": "free"
+        },
+        {
+          "target": "out of view"
+        }
+      ],
+      "confidence": 0.3,
+      "notes": []
+    },
+    {
+      "type": "led",
+      "color": "blue",
+      "pins": [],
+      "confidence": 0.5,
+      "notes": [
+        "lying loose on the desk"
+      ]
+    },
+    {
+      "type": "potentiometer",
+      "color": "black",
+      "pins": [],
+      "confidence": 0.5,
+      "notes": [
+        "lying loose on the desk"
+      ]
+    }
+  ]
+}

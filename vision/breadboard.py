@@ -12,11 +12,37 @@ PITCH_MM = 2.54
 RECT_SCALE = 12.0  # px per mm in the rectified image
 PITCH = PITCH_MM * RECT_SCALE
 
-# Full-size 830-point board: 63 terminal rows, 50 holes per power rail in groups of 5
-BOARD_LENGTH_MM = 165.1
-ROWS = 63
 COLS = "abcdefghij"
-RAIL_HOLES = 50
+
+
+@dataclass(frozen=True)
+class Board:
+    """One size of breadboard. Every size has the same ten columns and four rail rows across
+    its width; they differ in length."""
+    name: str
+    length_mm: float      # end to end, along the rows
+    rows: int             # terminal rows
+    rail_groups: int      # each power rail's holes come in groups of 5, one empty slot between groups
+    aspect: tuple         # least and most length over width its outline may show in a photo
+    min_holes: int        # hole-sized dots an outline must hold to be taken for this board
+    end_margin: float     # pitches from the first and last holes to just inside the board's ends
+
+    @property
+    def rail_holes(self):
+        return 5 * self.rail_groups
+
+    @property
+    def rail_pattern(self):
+        """Which pitch slots along a rail hold a hole."""
+        return [g * 6 + i for g in range(self.rail_groups) for i in range(5)]
+
+
+# The 830-point board: 63 rows, 50 holes to a rail
+FULL = Board("full", 165.1, 63, 10, (2.4, 3.7), 300, 1.4)
+# The 400-point board: 30 rows, 25 holes to a rail. Its ends are a little deeper than the
+# full-size board's: 1.8 pitches from the last row to the edge (measured on layout 13).
+HALF = Board("half", 82.6, 30, 5, (1.25, 1.9), 145, 1.5)
+BOARDS = (FULL, HALF)
 
 
 def _order_quad(pts):
@@ -66,9 +92,10 @@ def _refine_quad(contour, box):
 
 
 def find_board_quad(bgr):
-    """Return the breadboard's 4 corners in the source image, or None.
+    """Return (the breadboard's 4 corners in the source image, which Board it is), or None.
 
-    The board is the largest light, roughly 3:1 rectangle that isn't the desk's colour.
+    The board is the largest light rectangle that isn't the desk's colour and has the
+    proportions of a known board: roughly 3:1 for the full-size one, 3:2 for the half-size.
     Only a rough outline is needed here, so this works on a reduced copy of the photo.
     """
     full = bgr
@@ -93,9 +120,9 @@ def find_board_quad(bgr):
         return _order_quad(_refine_quad(hull, box)) / shrink
 
     # Cables and other pale objects touching the board merge into its blob, so open with
-    # growing kernels until a clean 3:1 rectangle falls out. Other pale 3:1 rectangles turn
-    # up on a desk too (the lid of a parts box, a sheet of paper), so the rectangle must
-    # also be covered in holes. Only if nothing is does the largest plain one stand in.
+    # growing kernels until a clean rectangle falls out. Other pale rectangles of the same
+    # proportions turn up on a desk too (the lid of a parts box, a sheet of paper), so the
+    # rectangle must also be covered in holes. Only if nothing is does the largest plain one stand in.
     plain, plain_area = None, 0
     for frac in (0.01, 0.02, 0.035, 0.05, 0.08):
         k = max(3, int(round(short_side * frac)) | 1)
@@ -111,25 +138,26 @@ def find_board_quad(bgr):
                 continue
             aspect = max(w, h) / min(w, h)
             fill = area / (w * h)
-            if not (2.4 < aspect < 3.7 and fill > 0.85):
+            board = next((b for b in BOARDS if b.aspect[0] < aspect < b.aspect[1]), None)
+            if board is None or fill <= 0.85:
                 continue
             quad = corners(c)
             if area > plain_area:
-                plain, plain_area = quad, area
-            if area > best_area and _count_holes(full, quad) >= MIN_BOARD_HOLES:
-                best, best_area = quad, area
+                plain, plain_area = (quad, board), area
+            if area > best_area and _count_holes(full, quad, board) >= board.min_holes:
+                best, best_area = (quad, board), area
         if best is not None:
             return best
     return plain
 
 
-# A full-size board has 830 holes; other pale rectangles on a desk show a few dozen specks
-MIN_BOARD_HOLES = 300
+def _count_holes(bgr, quad, board):
+    """How many hole-sized dark dots a candidate board outline holds.
 
-
-def _count_holes(bgr, quad):
-    """How many hole-sized dark dots a candidate board outline holds."""
-    rect, _ = rectify(bgr, quad)
+    A full-size board has 830 holes and a half-size one 400; other pale rectangles on a
+    desk show a few dozen specks.
+    """
+    rect, _ = rectify(bgr, quad, board)
     resp = hole_response(rect)
     level = 0.1 * float(np.median(cv2.cvtColor(rect, cv2.COLOR_BGR2GRAY)))
     _, _, stats, _ = cv2.connectedComponentsWithStats((resp > level).astype(np.uint8), connectivity=8)
@@ -137,11 +165,11 @@ def _count_holes(bgr, quad):
     return int(((areas > 0.25) & (areas < 3.0)).sum())
 
 
-def rectify(bgr, quad):
+def rectify(bgr, quad, board=FULL):
     """Warp the board to a top-down view. Returns (image, H) where H maps source px to rectified px."""
     long_px = (np.linalg.norm(quad[1] - quad[0]) + np.linalg.norm(quad[2] - quad[3])) / 2
     short_px = (np.linalg.norm(quad[3] - quad[0]) + np.linalg.norm(quad[2] - quad[1])) / 2
-    width = int(round(BOARD_LENGTH_MM * RECT_SCALE))
+    width = int(round(board.length_mm * RECT_SCALE))
     height = int(round(width * short_px / long_px))
     dst = np.array([[0, 0], [width - 1, 0], [width - 1, height - 1], [0, height - 1]], dtype=np.float32)
     H = cv2.getPerspectiveTransform(quad.astype(np.float32), dst)
@@ -149,8 +177,8 @@ def rectify(bgr, quad):
     return rect, H
 
 
-def source_px_per_mm(quad):
-    return float(np.linalg.norm(quad[1] - quad[0]) / BOARD_LENGTH_MM)
+def source_px_per_mm(quad, board=FULL):
+    return float(np.linalg.norm(quad[1] - quad[0]) / board.length_mm)
 
 
 def hole_response(rect):
@@ -167,8 +195,9 @@ class Grid:
     row_x: np.ndarray   # x of terminal rows, left to right (rectified px)
     col_y: np.ndarray   # y of the 10 terminal columns, top to bottom
     rail_y: np.ndarray  # y of the 4 rail columns: top outer, top inner, bottom inner, bottom outer
-    rail_x: np.ndarray  # x of the 50 rail holes, left to right
+    rail_x: np.ndarray  # x of each rail's holes, left to right
     score: float        # 0..1, how well the holes line up with the fitted grid
+    board: Board = FULL # which size of board this is
 
 
 def _sample(profile, positions):
@@ -245,11 +274,7 @@ def _fit_comb(profile, count, pitch_guess, pattern=None):
     return best[1]
 
 
-# Rail holes come in 10 groups of 5 with one empty slot between groups
-RAIL_PATTERN = [g * 6 + i for g in range(10) for i in range(5)]
-
-
-def fit_grid(rect, ignore_mask=None):
+def fit_grid(rect, ignore_mask=None, board=FULL):
     """Fit the hole grid to a rectified board image."""
     resp = hole_response(rect)
     if ignore_mask is not None:
@@ -271,10 +296,11 @@ def fit_grid(rect, ignore_mask=None):
             rows += resp[y0:y1].mean(axis=0)
         return rows / len(y_values)
 
-    row_x = _fit_comb(band(col_y), ROWS, PITCH)
-    rail_x = _fit_comb(band(rail_y), None, (row_x[-1] - row_x[0]) / (ROWS - 1), pattern=RAIL_PATTERN)
+    row_x = _fit_comb(band(col_y), board.rows, PITCH)
+    rail_x = _fit_comb(band(rail_y), None, (row_x[-1] - row_x[0]) / (board.rows - 1), pattern=board.rail_pattern)
 
-    return Grid(row_x=row_x, col_y=col_y, rail_y=rail_y, rail_x=rail_x, score=_grid_score(resp, row_x, col_y))
+    return Grid(row_x=row_x, col_y=col_y, rail_y=rail_y, rail_x=rail_x, score=_grid_score(resp, row_x, col_y),
+                board=board)
 
 
 def _grid_score(resp, row_x, col_y):
@@ -330,16 +356,17 @@ def locate(bgr):
     # The hole matching below samples at random. Start from the same state every time,
     # so that the same photo always gives the same answer.
     cv2.setRNGSeed(0)
-    quad = find_board_quad(bgr)
-    if quad is None:
+    found = find_board_quad(bgr)
+    if found is None:
         return None
-    rect, H = rectify(bgr, quad)
+    quad, board = found
+    rect, H = rectify(bgr, quad, board)
     size = (rect.shape[1], rect.shape[0])
 
     R = _best_rotation(hole_response(rect))
     H = R @ H
     rect = cv2.warpPerspective(bgr, H, size, flags=cv2.INTER_CUBIC)
-    grid = fit_grid(rect)
+    grid = fit_grid(rect, board=board)
 
     for _ in range(2):
         peaks = _hole_peaks(hole_response(rect))
@@ -357,18 +384,19 @@ def locate(bgr):
             break
         H = correction @ H
         rect = cv2.warpPerspective(bgr, H, size, flags=cv2.INTER_CUBIC)
-        grid = fit_grid(rect)
+        grid = fit_grid(rect, board=board)
     grid = _settle_rows(hole_response(rect), grid)
     return rect, H, grid, quad
 
 
 def _settle_rows(resp, grid):
-    """Make sure the 63 fitted rows start at the board's first row of holes.
+    """Make sure the fitted rows start at the board's first row of holes.
 
     Holes repeat every pitch, so a fit that starts one row late or early scores almost
     as well as the right one, and every hole name would then be off by one. Count which
     rows actually have holes and slide the fit onto them.
     """
+    ROWS = grid.board.rows
     pitch = (grid.row_x[-1] - grid.row_x[0]) / (ROWS - 1)
     h, w = resp.shape
     r = max(1, int(0.2 * PITCH))
@@ -399,7 +427,7 @@ def _settle_rows(resp, grid):
     if shift == 0:
         return grid
     return Grid(row_x=grid.row_x + shift * pitch, col_y=grid.col_y, rail_y=grid.rail_y,
-                rail_x=grid.rail_x, score=grid.score)
+                rail_x=grid.rail_x, score=grid.score, board=grid.board)
 
 
 def scene(bgr, H, board_size, max_margin_mm=100.0):
@@ -429,7 +457,7 @@ def scene(bgr, H, board_size, max_margin_mm=100.0):
 def shift_grid(grid, offset):
     ox, oy = offset
     return Grid(row_x=grid.row_x + ox, col_y=grid.col_y + oy, rail_y=grid.rail_y + oy,
-                rail_x=grid.rail_x + ox, score=grid.score)
+                rail_x=grid.rail_x + ox, score=grid.score, board=grid.board)
 
 
 def draw_grid(rect, grid):

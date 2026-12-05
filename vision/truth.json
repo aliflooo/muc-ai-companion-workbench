@@ -978,5 +978,177 @@
     ]
    }
   ]
+ },
+ "layout13": {
+  "note": "Jason's change of 2026-12-05: a half-size (400-point) breadboard, a small DC motor plugged in and hanging off the side of the board on its red and black leads, its fan and a potentiometer lying on the desk. Scanned unchanged, no breadboard was found. After that day's changes both photos read as below (layout13_a was fitted to; layout13_b was taken afterwards with nothing fitted to it). Jason, shown the full table and asked whether it matches the real board: 'Yes'. The doubts named in that table were not singled out by him: the red lead in d30 or e30, the LED's row (f or g), and D9 or D8 for the second red wire. A motor's leads are given with their sign, red positive and black negative: he said the same day that they will always be red and black, and asked for the positive and negative leads to be reported. Jason, asked directly later on 2026-12-05 whether red is the positive lead on his motors: 'Yes, red'.",
+  "photos": [
+   "captures/layout13_a.jpg",
+   "captures/layout13_b.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "f19",
+     "f18"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "uno:GND3",
+     "i8"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "uno:D9",
+     "i2"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h18",
+     "J-10"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "i19",
+     "J+19"
+    ]
+   },
+   {
+    "type": "motor",
+    "pins": [
+     "d30 positive",
+     "b27 negative"
+    ]
+   }
+  ],
+  "things": [
+   "fan",
+   "potentiometer"
+  ]
+ },
+ "layout14": {
+  "note": "Jason's change of 2026-12-05, later the same day: the board is layout 13's, untouched ('I just added a few various parts around the camera view and I connected the fan to the DC motor'), so its parts are layout 13's, which he had confirmed. The fan now sits on the motor's shaft, and a blue LED, a resistor, a potentiometer and several jumper wires lie loose on the desk. 'things' lists what is on the desk that has no pins to check; the loose wires are not listed. Scanned unchanged, the motor was not named (it and the fan read as one object), its black lead came out in two pieces and read b26, and the loose LED and resistor were not named. Photos a to d each led to a fix (a: the fan and motor as one object; b: the motor's can too blue for the grey test; c: the black lead lost beside the red one; d: the red lead's connector not picked out, read e29). Photo e read fully before the last of those fixes, and f and g were taken after it: nothing was fitted to e, f or g. Jason, shown the full table the same day, including the list of things on the desk: 'Yes it matches'.",
+  "photos": [
+   "captures/layout14_a.jpg",
+   "captures/layout14_b.jpg",
+   "captures/layout14_c.jpg",
+   "captures/layout14_d.jpg",
+   "captures/layout14_e.jpg",
+   "captures/layout14_f.jpg",
+   "captures/layout14_g.jpg"
+  ],
+  "parts": [
+   {
+    "type": "led",
+    "pins": [
+     "f19",
+     "f18"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "uno:GND3",
+     "i8"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "uno:D9",
+     "i2"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h18",
+     "J-10"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "i19",
+     "J+19"
+    ]
+   },
+   {
+    "type": "motor",
+    "pins": [
+     "d30 positive",
+     "b27 negative"
+    ]
+   }
+  ],
+  "things": [
+   "fan on motor",
+   "potentiometer",
+   "led",
+   "resistor"
+  ]
+ },
+ "layout15": {
+  "note": "Jason's change of 2026-12-05, after confirming layout 14: 'I moved stuff around test it again'. Read off the photos by Claude; Jason, shown the full table and picture the same day: 'Yes, it matches'. The red LED is off the board and lies on the desk beside the blue one; the motor with its fan has been moved and turned, and its leads now pull their connectors over; a push button lies on the desk; the loose blue and red jumpers lie against each other. The board's other parts are layout 14's. The black lead is recorded as b27: its connector's black top is over c27, with its lit side running back to b27. Scanned unchanged, the black lead read c27, the fan was not named (two blades showing), the button was not seen and the two touching jumpers were listed as one wire. Photo a was fitted to. Photo b, taken after those fixes, missed the button (its dark plunger had been cut out as a wide object), and photo c read the GND3 wire's end as h8 for i8 (the wire lies over h8, and its centre line hooked into that hole's visible half); each led to a fix. Photos d and e were taken after the last change, with nothing fitted to them.",
+  "photos": [
+   "captures/layout15_a.jpg",
+   "captures/layout15_b.jpg",
+   "captures/layout15_c.jpg",
+   "captures/layout15_d.jpg",
+   "captures/layout15_e.jpg"
+  ],
+  "parts": [
+   {
+    "type": "wire",
+    "pins": [
+     "uno:GND3",
+     "i8"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "uno:D9",
+     "i2"
+    ]
+   },
+   {
+    "type": "wire",
+    "pins": [
+     "h18",
+     "J-10"
+    ]
+   },
+   {
+    "type": "resistor",
+    "pins": [
+     "i19",
+     "J+19"
+    ]
+   },
+   {
+    "type": "motor",
+    "pins": [
+     "d30 positive",
+     "b27 negative"
+    ]
+   }
+  ],
+  "things": [
+   "fan on motor",
+   "potentiometer",
+   "led",
+   "led",
+   "resistor",
+   "button"
+  ]
  }
 }

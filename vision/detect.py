@@ -94,8 +94,62 @@ BARE_METAL_TRACED = 0.75        # from this much, the trace has followed the met
 BARE_METAL_TURN = 25            # degrees the bare metal may bend off the wire's heading on its way to a hole
 BARE_METAL_SHIFT = 0.2          # pitches the metal's line may start to the side of the traced end of the sheath
 BARE_IN_HOLE = 0.35             # how near a hole's centre the metal's end must then land
+HOOKED_END = 0.25               # pitches a bare wire's shape must run on, straight, past the end of its centre line for that end to count as hooked aside
 # Black within a hole and a half of a wire's end that marks a connector there (mm2)
 CONNECTOR_BLACK_MM2 = 3.0
+BLACK_WIRE_MM = 15.0            # a thin black line at least this long, corner to corner, is a wire and not a connector's edge
+BLACK_CHROMA_MOST = 14.0        # Lab chroma: black wires measure 2 to 12, the darkest coloured ones (green, blue) 19 and up
+UNO_PLUGGED_WITHIN_MM = 1.0     # a wire with no end in the breadboard is in an Arduino socket only if it stops this near the Arduino's outline
+HOUSING_COVERS = 0.1            # pitches past a connector's outline within which a hole still counts as hidden by it
+HOUSING_GAP_LIGHT = 0.87        # share of the bare plastic's lightness that shows between a connector and an empty hole beside it
+SEAM_ON_DESK = 7                # pixels (0.6 mm) round each coloured wire on the desk within which another colour is cut off from it; 4 on the board
+HOLE_IN_VIEW = 0.35           # share of the plastic round a hole that shows clean, from which the hole is in plain view and empty
+FRAME_SIDES_MM = (1.8, 4.5)   # shorter side at least, longer at most, of the black frame a connector seen end-on shows round its wire (2.8 to 3.2 square)
+JOIN_UNDER_WIRE_MM = 30.0       # the longest stretch of a wire on the desk that another wire lying over it may hide: 15 mm on layout 13, 22 on layout 14
+# Things on the desk that are told by their look. Sizes are of the outline as cut out by
+# wide_objects, which is 1.5 mm larger all round than the thing. (Measured on layout 13 and
+# on the potentiometers lying in three older photos.)
+MOTOR_AREA_MM2 = (400, 900)     # a small DC motor's can from above: 613
+MOTOR_SIDES_MM = ((25, 42), (17, 30))  # its longer and shorter side: 33 by 23.5
+MOTOR_GREY_CHROMA = 20.0        # Lab chroma under which a spot counts as bare metal. The can picks up a blue tint from the
+                                # light: its typical chroma is 2 to 3 on layout 13 and 7 to 11 on layout 14
+MOTOR_GREY = 0.8                # share of it that is bare metal: 0.92 to 0.94. The corner of a clear parts box: 0.46
+MOTOR_LIGHT = 90                # and its typical lightness, at least: 110 to 162. The box corner: 66. Black things: under 30
+MOTOR_SOLID = 0.85              # share of its convex outline that it fills: 0.95
+MOTOR_LEAD_AT_MM = 3.0          # a wire that stops this near the motor is one of its leads
+MOTOR_LEAD_NEAR_MM = 60.0       # so is a red or black one that stops this near, against something that runs on to the motor
+                                # (the black lead is lost where it tucks in beside the red one: 28 mm out on layout 14)
+MOTOR_LEADS_UNLIKE = 15.0       # Lab chroma by which the red lead must stand clear of the black one to be sure which is which
+FAN_AREA_MM2 = 800              # a propeller, at least: 2191 lying flat, 1120 standing on the motor with one blade edge-on. Other vivid things: 678 at most
+FAN_VIVID = 0.9                 # share of it in one strong colour: 1.00
+FAN_DENT_MM = 6.0               # how deep the gap between two blades cuts into its convex outline, at least
+FAN_ON_MOTOR_MM = 3.0           # a propeller this near a motor's outline is taken to be on its shaft
+FAN_ON_MOTOR_MM2 = 300          # least area of a strongly coloured part of the same object as a motor for it to be the motor's
+                                # propeller, whatever its outline: 825 on layout 15 with two blades showing and one dent
+THING_STRONG = 35.0             # Lab chroma from which a thing is strongly coloured (a yellow propeller: 60; a motor's can: 3 to 7)
+THING_PART_MM2 = 160            # a wide object is taken apart by colour only if each part is at least this big
+MOTOR_UNDER_FAN = (300, 18)     # least area and longer side of a motor's can with a propeller on it: the hub hides the shaft end (501 and 26)
+LED_LYING_AREA_MM2 = (55, 115)  # a 5 mm LED lying on its side: 78
+LED_LYING_SIDES_MM = ((10.5, 13.5), (7.0, 9.5))  # its longer and shorter side: 11.6 by 8.2. Three resistors in a clump: 9.9 by 9.1
+LED_LYING_SOLID = 0.9           # share of its convex outline that it fills: 0.97
+LED_LYING_CHROMA = 28.0         # its typical colour (Lab chroma), at least: 35 for a blue one. The clump of resistors: 16 to 24
+LED_LYING_CLEAR_MM = 2.5        # width of the band of desk round it that is looked at
+LED_LYING_ALONE = 0.03          # share of that band covered by anything: 0.003. Two wires lying together, which
+                                # make a wide spot of the same size, have wire leading off it: 0.04 to 0.21
+BUTTON_DESK_MM = 30.0           # the desk's own lightness is averaged over a square this wide round each spot
+BUTTON_LIGHTER = 30.0           # how much lighter than the desk a push button's metal top is, at least: 55 to 65 (250 against 190)
+BUTTON_SIDES_MM = (4.8, 8.0)    # shorter side at least and longer at most of that bright square: a 6 mm button, measured 6.2
+BUTTON_SQUARE = 1.3             # its longer side over its shorter, at most
+BUTTON_FILLS = 0.65             # share of the rectangle round it that it fills: 0.76, the rivets take its corners off
+BUTTON_RIVET_MM = 2.0           # gaps in the bright top up to this wide are closed (the rivets at its corners are 1 mm)
+BUTTON_PLUNGER_MM = 2.4       # width of the spot in its middle where the plunger is looked for (the plunger is 3.5 mm)
+BUTTON_PLUNGER_DARKER = 40.0    # how much darker than the desk the plunger is, at least: 75 to 110
+BUTTON_CLEAR_MM = 3.0           # nothing this near the breadboard, the Arduino or a wide object is a button
+BUTTON_OBJECT_MM2 = 45          # a wide object smaller than this may be the button's own plunger (33 measured; a loose LED is 55 or more)
+RESISTOR_LOOSE_MM = 12.0      # a resistor loose on the desk shows as its body alone (6 mm): its bare legs are not picked out
+POT_LYING_AREA_MM2 = (160, 330)  # a trimmer potentiometer on its side: 186 to 243. Connector housings: 112 at most
+POT_LYING_SIDES_MM = (34, 11.5)  # its longer side at most, its shorter at least: 21 to 25 by 13 to 15.5
+POT_LYING_DARK = 0.8            # share of it that is black
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +179,7 @@ class HoleMap:
         cols = bb.COLS if flipped else bb.COLS[::-1]  # top to bottom in the scene
         for ci, y in enumerate(grid.col_y):
             for ri, x in enumerate(grid.row_x):
-                row = bb.ROWS - ri if flipped else ri + 1
+                row = len(grid.row_x) - ri if flipped else ri + 1
                 col = cols[ci]
                 self.labels.append(f"{col}{row}")
                 self.nets.append(f"row {row} {'a-e' if col in 'abcde' else 'f-j'}")
@@ -135,7 +189,7 @@ class HoleMap:
         sides = ["A", "A", "J", "J"] if flipped else ["J", "J", "A", "A"]
         for ki, y in enumerate(grid.rail_y):
             for hi, x in enumerate(grid.rail_x):
-                index = bb.RAIL_HOLES - hi if flipped else hi + 1
+                index = len(grid.rail_x) - hi if flipped else hi + 1
                 name = f"{sides[ki]}{polarity[ki]}"
                 self.labels.append(f"{name}{index}")
                 self.nets.append(f"rail {name}")
@@ -235,8 +289,9 @@ def estimate_camera(image_shape, H_scene, focal_ratio):
 def face(grid, shape):
     """The board's top face in the scene: x0, y0, x1, y1."""
     h, w = shape[:2]
-    x0 = int(max(0, min(grid.row_x[0], grid.rail_x[0]) - 1.4 * P))
-    x1 = int(min(w, max(grid.row_x[-1], grid.rail_x[-1]) + 1.4 * P))
+    ends = grid.board.end_margin * P
+    x0 = int(max(0, min(grid.row_x[0], grid.rail_x[0]) - ends))
+    x1 = int(min(w, max(grid.row_x[-1], grid.rail_x[-1]) + ends))
     y0 = int(max(0, grid.rail_y[0] - 1.8 * P))
     y1 = int(min(h, grid.rail_y[-1] + 1.8 * P))
     return x0, y0, x1, y1
@@ -345,7 +400,9 @@ def segment(scene_img, valid, grid, camera):
     heights = np.arange(fy0, fy1, dtype=np.float32)
     lines = np.concatenate([grid.col_y, grid.rail_y]).astype(np.float32)
     hole_rows = (np.abs(heights[:, None] - lines[None]) <= 0.3 * P).any(axis=1)
-    bg = _background(face_lab)
+    # Blocks of the same length on any board: six along the full-size one
+    blocks = max(2, round(6 * grid.board.length_mm / bb.FULL.length_mm))
+    bg = _background(face_lab, blocks)
     # The end walls run across the board, so their clean colour is the median down each column
     inner = slice(wall_t, face_lab.shape[0] - wall_b)
     if wall_l:
@@ -384,7 +441,7 @@ def segment(scene_img, valid, grid, camera):
     # holes, it makes up most of what is at that height, so it becomes the "clean board".
     # Look again along the hole lines with the plastic's true lightness, and keep only
     # what stays dark for three holes on end, which a line of open holes never does.
-    plastic = _background(face_lab, hole_rows=hole_rows)[..., 0]
+    plastic = _background(face_lab, blocks, hole_rows=hole_rows)[..., 0]
     darker = np.clip(plastic - face_lab[..., 0], 0, None)
     broad = cv2.morphologyEx(darker, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_broad, k_broad)))
     along = (((darker - broad) > 0.28 * plastic) & hole_rows[:, None]).astype(np.uint8) * 255
@@ -513,6 +570,32 @@ def _tip(mask, dist, path, from_start):
     return pin, tip, direction
 
 
+def _straight_on(mask, run):
+    """Where a wire's shape ends when it is followed straight on from a little way back.
+
+    `run` is the centre line starting at the end in question. The centre line's last
+    millimetre or two can hook to one side: a wire lying over a hole leaves the hole's
+    visible half stuck to its side, and next to the wire's end that pulls the line's end
+    over (layout 15, third photo: the end read h8, the hole lain over, for i8). The
+    heading is taken from before any such hook. Returns (end, heading), or None for a
+    centre line too short to tell.
+    """
+    near, far = int(0.6 * P), int(2.0 * P)
+    if len(run) <= far:
+        return None
+    straight = run[near] - run[far]
+    straight = straight / (np.linalg.norm(straight) + 1e-6)
+    h, w = mask.shape
+    last = run[near]
+    for step in np.arange(0, 3 * P, 0.5):
+        p = run[near] + straight * step
+        x, y = int(round(p[0])), int(round(p[1]))
+        if not (0 <= x < w and 0 <= y < h) or not mask[y, x]:
+            break
+        last = p
+    return last, straight
+
+
 # ---------------------------------------------------------------------------
 # Colours
 # ---------------------------------------------------------------------------
@@ -556,12 +639,14 @@ class Pin:
     certainty: float = None  # 0..1 for an Arduino pin
     housed: bool = False     # the wire ends in a black connector housing here
     tip: tuple = None        # where the traced shape stops, before any correction
-    role: str = None         # what the pin is on a part whose pins differ, e.g. "wiper" on a potentiometer
+    role: str = None         # what the pin is on a part whose pins differ: "wiper" or "end" on a potentiometer, "positive" or "negative" on a motor
+    lead: str = None         # on a motor, the colour of the lead that ends here: "red" or "black"
+    end_on: list = None      # for an end in a connector seen end-on: the holes the connector hides, nearest its middle first
 
 
 @dataclass
 class Part:
-    kind: str                # "wire", "resistor", "led", "potentiometer", "cable"
+    kind: str                # "wire", "resistor", "led", "potentiometer", "cable", "motor", "fan", "button"
     color: str
     pins: list = field(default_factory=list)
     path: np.ndarray = None  # centre line in the scene
@@ -569,6 +654,7 @@ class Part:
     on_board: bool = True
     confidence: float = 0.0
     notes: list = field(default_factory=list)
+    attached_to: object = None  # the part this one is mounted on: a fan's motor
 
 
 def _confidence(pins):
@@ -639,7 +725,7 @@ def find_leds(scene_img, masks, grid, holes, camera, leg_mm=None):
             # the rim to the board. (Fitted to layouts 1 and 2.)
             nearest_edge = center + outward * float(((pts - center) @ outward).min())
             base = camera.ground_point(nearest_edge + outward * LED_FLANGE_RADIUS, leg_mm)
-            row_pitch = (grid.row_x[-1] - grid.row_x[0]) / (bb.ROWS - 1)
+            row_pitch = (grid.row_x[-1] - grid.row_x[0]) / (len(grid.row_x) - 1)
             a = holes.nearest((base[0] - row_pitch / 2, base[1]))
             b = holes.nearest((base[0] + row_pitch / 2, base[1]))
         else:
@@ -781,6 +867,8 @@ class Housing:
     axis: np.ndarray       # direction from the wire toward the pin
     upright: np.ndarray    # for a housing seen from above: where its foot is if it stands straight
     on_path: bool          # the wire's centre line runs into the housing
+    center: np.ndarray = None  # middle of the black shape
+    box: tuple = None      # its x, y, width and height
 
 
 def _upright_foot(center, camera):
@@ -818,8 +906,9 @@ def _housing_pin(housings, path, from_start, camera):
         _, _, bw, bh, _ = ring_stats[nearest]
         if gaps[nearest] > 1.3 * P or max(bw, bh) >= 1.6 * 2 * HOUSING_HALF_WIDTH:
             return None
-        foot, toward = _upright_foot(ring_centroids[nearest].astype(np.float32), camera)
-        return Housing(0, foot, toward, foot, False)
+        middle = ring_centroids[nearest].astype(np.float32)
+        foot, toward = _upright_foot(middle, camera)
+        return Housing(0, foot, toward, foot, False, middle, tuple(int(v) for v in ring_stats[nearest][:4]))
 
     label = int(np.bincount(hits).argmax())
     x, y, bw, bh, area = stats[label]
@@ -843,7 +932,109 @@ def _housing_pin(housings, path, from_start, camera):
 
     # Housings rarely sit flush: a little bare pin shows past the far end and drops
     # into the hole right there. (Checked against holes read off the real board.)
-    return Housing(label, far + axis * PIN_PAST_HOUSING, axis, upright, True)
+    return Housing(label, far + axis * PIN_PAST_HOUSING, axis, upright, True, center, (int(x), int(y), int(bw), int(bh)))
+
+
+def _holes_under(housing, holes):
+    """The holes a connector seen end-on hides, nearest its middle first."""
+    x, y, bw, bh = housing.box
+    m = HOUSING_COVERS * P
+    px, py = holes.points[:, 0], holes.points[:, 1]
+    hidden = np.nonzero((px >= x - m) & (px <= x + bw + m) & (py >= y - m) & (py <= y + bh + m))[0]
+    return sorted(hidden.tolist(), key=lambda i: float(np.linalg.norm(holes.points[i] - housing.center)))
+
+
+def _clean_round(masks, xy):
+    """Share of the plastic right round a hole that shows clean: as light as bare plastic,
+    with nothing coloured or black on it. An empty hole in plain view has clean plastic
+    nearly all round it; a hole with a connector standing in it or leaning over it has none."""
+    ring = np.concatenate([_RING * 0.33 * P, _RING * 0.42 * P])
+    h, w = masks["colored"].shape
+    sx = np.clip(np.round(xy[0] + ring[:, 0]).astype(int), 0, w - 1)
+    sy = np.clip(np.round(xy[1] + ring[:, 1]).astype(int), 0, h - 1)
+    ox, oy = masks["face_origin"]
+    light, plastic = masks["face_light"], masks["face_bg_light"]
+    rx = np.clip(sx - ox, 0, light.shape[1] - 1)
+    ry = np.clip(sy - oy, 0, light.shape[0] - 1)
+    bright = light[ry, rx] / np.maximum(plastic[ry, rx], 1) >= 0.85
+    return float((bright & (masks["colored"][sy, sx] == 0) & (masks["dark"][sy, sx] == 0)).mean())
+
+
+def _standing_holes(masks, holes, housing, hidden):
+    """Where a connector seen end-on has its pin if it stands on it: up to two holes, best first.
+
+    The black shape is the connector's top. Standing straight, it hides its own hole.
+    Pulled over a little by its wire, it shows its side as well, and the hole is at the
+    foot of that side: a little back from the top toward the point under the camera. So
+    the hole at the foot comes first and the holes under the top after it, and a hole
+    with clean plastic round it is left out, because it is in plain view and empty.
+    Measured as the clean share of the plastic round the hole: 0.00 to 0.03 at the hole
+    the pin is in (layouts 13 to 15), 0.66 to 0.78 at the empty hole the foot points at
+    when the connector stands straight (layouts 13 and 14).
+    """
+    foot = holes.nearest(housing.upright)
+    order = ([holes.labels.index(foot.label)] if foot.distance <= 0.8 else []) + list(hidden)
+    found = []
+    for i in dict.fromkeys(order):
+        if _clean_round(masks, holes.points[i]) < HOLE_IN_VIEW:
+            found.append(holes.at(i))
+    return found[:2] or None
+
+
+def _framed_holes(black, tip, holes, camera):
+    """The holes inside the black that frames a wire's end, nearest the connector's foot first.
+
+    A connector seen end-on with its wire coming straight up out of it shows only as a
+    black frame round the wire, and is not always picked out as a connector. The frame
+    still says where it stands: the frame is the connector's top, and its foot is a little
+    back toward the point under the camera (layout 13, second photo: the frame covers d30
+    and e30 and its middle is nearer e30, but the camera is above the board's other edge
+    and the foot is at d30). Returns up to two holes, or None.
+    """
+    h, w = black.shape
+    r = int(1.5 * P)
+    tx, ty = int(round(tip[0])), int(round(tip[1]))
+    x0, y0, x1, y1 = max(0, tx - r), max(0, ty - r), min(w, tx + r + 1), min(h, ty + r + 1)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((black[y0:y1, x0:x1] > 0).astype(np.uint8), connectivity=8)
+    if count < 2:
+        return None
+    ys, xs = np.nonzero(labels)
+    close = np.hypot(xs + x0 - tip[0], ys + y0 - tip[1]) <= P
+    if not close.any():
+        return None
+    frame = int(np.bincount(labels[ys[close], xs[close]]).argmax())  # the black with most of itself at the wire's end
+    fx, fy, fw, fh = stats[frame, :4]
+    if not (FRAME_SIDES_MM[0] * MM <= min(fw, fh) and max(fw, fh) <= FRAME_SIDES_MM[1] * MM):
+        return None  # not the size of a connector seen end-on
+    foot = _upright_foot(np.array([x0 + fx + fw / 2, y0 + fy + fh / 2], np.float32), camera)[0]
+    m = HOUSING_COVERS * P
+    px, py = holes.points[:, 0], holes.points[:, 1]
+    inside = np.nonzero((px >= x0 + fx - m) & (px <= x0 + fx + fw + m) & (py >= y0 + fy - m) & (py <= y0 + fy + fh + m))[0]
+    order = sorted(inside.tolist(), key=lambda i: float(np.linalg.norm(holes.points[i] - foot)))
+    return [holes.at(i) for i in order[:2]] or None
+
+
+def _in_plain_view(masks, holes, housing, pin_xy):
+    """Whether the hole a connector's pin was put in is plainly empty, and apart from the connector.
+
+    A jumper's connector leans the way its wire pulls, and its pin goes in at its far tip:
+    the connector runs right up to that hole. The connector on a motor's thin lead stands
+    straight on its pin and hides the hole, and the hole past it is then an open one with
+    bare plastic between the two. Lightest spot on the way from the middle of the connector
+    to the hole, as a share of the plastic: 0.90 and 0.93 on layout 13, 0.37 to 0.69 at
+    twelve jumper connectors on layouts 1 and 2 (0.83 at one on layout 3, the nearest miss).
+    """
+    found = holes.nearest(pin_xy)
+    if found.distance > 0.8 or masks["hole_fill"][holes.labels.index(found.label)] >= LEAD_HOLE_OPEN:
+        return False
+    fx0, fy0 = masks["face_origin"]
+    light, plastic = masks["face_light"], masks["face_bg_light"]
+    line = np.linspace(housing.center, found.xy, 40)
+    xs = np.clip(np.round(line[:, 0]).astype(int) - fx0, 0, light.shape[1] - 1)
+    ys = np.clip(np.round(line[:, 1]).astype(int) - fy0, 0, light.shape[0] - 1)
+    return float((light[ys, xs] / np.maximum(plastic[ys, xs], 1)).max()) >= HOUSING_GAP_LIGHT
 
 
 def _bare_pin(holes, tip, direction, sheath, reach=None, masks=None):
@@ -1054,7 +1245,7 @@ def _unlike_clean_board(masks, holes, points, direction):
         return image[ys, xs]
 
     grid = holes.grid
-    pitch = np.array([(grid.row_x[-1] - grid.row_x[0]) / (bb.ROWS - 1), grid.col_y[1] - grid.col_y[0]], dtype=np.float32)
+    pitch = np.array([(grid.row_x[-1] - grid.row_x[0]) / (len(grid.row_x) - 1), grid.col_y[1] - grid.col_y[0]], dtype=np.float32)
     here = holes.points[np.linalg.norm(holes.points[None] - points[:, None], axis=2).argmin(axis=1)]
     values = sample(light, points)
 
@@ -1465,12 +1656,16 @@ def _resistor_pins(part, mask_pts, masks, holes, seated=True):
         part.pins.append(pin)
 
 
-def _colour_seams(scene_img, colored):
+def _colour_seams(scene_img, colored, dark, desk=None):
     """Where two differently coloured things touch, such as one wire crossing another.
 
     Only sizeable patches of one colour count, so the bands on a resistor do not cut its
     body apart. Hues between two colour ranges belong to neither, which keeps a wire
     whose colour sits near a boundary (dark green jumpers photograph teal) in one piece.
+
+    A black wire is one more colour to cross (a motor's red and black leads lie against
+    each other for half their length). Only black wires count, which are thin and long:
+    the black connector on the end of a coloured wire belongs to that wire.
     """
     hsv = cv2.cvtColor(scene_img, cv2.COLOR_BGR2HSV)
     hue, sat = hsv[..., 0], hsv[..., 1]
@@ -1482,16 +1677,58 @@ def _colour_seams(scene_img, colored):
               (hue >= 108) & (hue < 128),      # blue
               (hue >= 133) & (hue < 160)]      # purple
     touching = np.zeros(colored.shape, np.uint8)
-    for in_range in ranges:
+    close_by = [None] * len(ranges)
+    patches = np.zeros(colored.shape, np.uint8)
+    for n, in_range in enumerate(ranges):
         patch = (vivid & in_range).astype(np.uint8)
         count, labels, stats, _ = cv2.connectedComponentsWithStats(patch, connectivity=8)
         big = stats[:, cv2.CC_STAT_AREA] >= 6 * MM ** 2
         big[0] = False
         if not big.any():
             continue
+        patches |= big[labels].astype(np.uint8)
         # Wide enough to take in the blended pixels along each wire's edge
         touching += cv2.dilate(big[labels].astype(np.uint8), np.ones((9, 9), np.uint8))
-    return touching >= 2
+        if desk is not None:
+            close_by[n] = cv2.dilate(big[labels].astype(np.uint8), np.ones((2 * SEAM_ON_DESK + 1, 2 * SEAM_ON_DESK + 1), np.uint8))
+
+    # Black by its own colour: a dark blue wire is "dark" as well, and on the desk a black
+    # wire is "coloured", being unlike the wood. Shrinking it first drops the dark fringe
+    # that runs along the edge of any coloured wire.
+    lab = cv2.cvtColor(cv2.GaussianBlur(scene_img, (0, 0), 0.04 * P), cv2.COLOR_BGR2LAB)
+    chroma = cv2.magnitude(lab[..., 1].astype(np.float32) - 128, lab[..., 2].astype(np.float32) - 128)
+    all_black = ((dark > 0) & (chroma < BLACK_CHROMA_MOST)).astype(np.uint8)
+    black = cv2.erode(all_black, np.ones((5, 5), np.uint8))
+    k = int(round(1.7 * MM)) | 1  # wider than a wire, narrower than a connector (see find_housings)
+    wide = cv2.morphologyEx(black, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    thin = ((black > 0) & (wide == 0)).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(thin, connectivity=8)
+    long = np.hypot(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) >= BLACK_WIRE_MM * MM
+    long[0] = False
+    wire = cv2.dilate(long[labels].astype(np.uint8), np.ones((5, 5), np.uint8)) & all_black  # at its full width again
+
+    def near(mask, reach):
+        return cv2.dilate(mask, np.ones((2 * reach + 1, 2 * reach + 1), np.uint8)) > 0
+
+    # A moat round the black wire wherever something coloured comes close. The black wire
+    # itself is never cut: where it dips under a coloured one only a sliver of it shows,
+    # which is left with the coloured wire, and the two pieces are joined up afterwards.
+    moat = near(wire, 3) & (wire == 0) & near(patches, 8)
+    # Where the two part, the blended pixels and shadow along each one's edge reach further
+    # than the moat, and would lead round its end
+    between = near(wire, 8) & near(patches, 8) & (wire == 0) & (patches == 0)
+    seams = (touching >= 2) | moat | between
+    if desk is not None:
+        # Two loose jumpers lying against each other on the desk: the bare end of one rests
+        # on the other, with nearly a millimetre of metal and shadow between the two colours.
+        # Only colours that are well apart count at this reach. An orange wire shows red
+        # in places and yellow in others, and with neighbouring colours counted it was cut
+        # along its own length and lost (four older photos).
+        for a in range(len(ranges)):
+            for b in range(a + 2, len(ranges)):
+                if (a, b) != (0, len(ranges) - 1) and close_by[a] is not None and close_by[b] is not None:
+                    seams |= (close_by[a] > 0) & (close_by[b] > 0) & (desk > 0)
+    return seams
 
 
 def _hidden_between(covered, a, b):
@@ -1504,7 +1741,7 @@ def _hidden_between(covered, a, b):
     return float((covered[ys, xs] > 0).mean()) >= 0.9
 
 
-def _join_broken_wires(parts, covered=None):
+def _join_broken_wires(parts, covered=None, under=None):
     """Rejoin a wire that was traced as two pieces.
 
     That happens where it crosses a wide object such as the USB cable, where another
@@ -1512,6 +1749,10 @@ def _join_broken_wires(parts, covered=None):
 
     `covered` marks the wide objects and the Arduino. Two cut ends with nothing but such
     an object between them may be further apart: as far as the object is wide.
+
+    `under` marks everything lying on the desk. A wire that dips under another one lying
+    along it stays hidden for some way (a motor's two leads, twisted together), so two
+    cut ends with something on the desk all the way between them may be further apart too.
     """
     wires = [p for p in parts if p.kind == "wire"]
     changed = True
@@ -1546,12 +1787,16 @@ def _join_broken_wires(parts, covered=None):
                                 and gap < JOIN_ACROSS_OBJECT_MM * MM and _hidden_between(covered, pa.xy, pb.xy):
                             # A USB plug is 12 mm wide, and a wire crosses it at an angle
                             reach = JOIN_ACROSS_OBJECT_MM * MM
+                        elif under is not None and a.color == b.color and 6 * MM <= gap < JOIN_UNDER_WIRE_MM * MM \
+                                and _hidden_between(under, pa.xy, pb.xy):
+                            reach = JOIN_UNDER_WIRE_MM * MM
                         if gap < reach and facing > 0.5:
                             a.pins = [p for p in a.pins if p is not pa] + [p for p in b.pins if p is not pb]
                             if getattr(b, "length_mm", 0) > getattr(a, "length_mm", 0):
                                 a.color, a.bgr = b.color, b.bgr
                             a.length_mm = getattr(a, "length_mm", 0) + getattr(b, "length_mm", 0)
                             a.on_board = a.on_board or b.on_board
+                            a.notes = a.notes + [note for note in b.notes if note not in a.notes]
                             a.confidence = _confidence(a.pins)
                             a.extra_paths = getattr(a, "extra_paths", []) + [b.path]
                             wires.remove(b)
@@ -1622,6 +1867,7 @@ def _arduino_pins(parts, uno, scene_img, masks, camera):
     ab = None
     reach = int(10 * MM) | 1
     near_uno = cv2.dilate(uno.outline(scene_img.shape, margin_mm=3.0), np.ones((reach, reach), np.uint8))
+    at_uno = uno.outline(scene_img.shape, margin_mm=UNO_PLUGGED_WITHIN_MM)
     h, w = near_uno.shape
     ends = []
     for part in parts:
@@ -1632,6 +1878,13 @@ def _arduino_pins(parts, uno, scene_img, masks, camera):
             # "free" too: where two wires meet at neighbouring sockets, the cut between
             # their colours can leave an end just short of the Arduino's outline
             if pin.target not in ("object", "free") or not near_uno[y, x]:
+                continue
+            # A connector's top shows well outside the outline, and a wire that goes on
+            # to the breadboard is taken to be plugged in here. A wire with no end in
+            # the breadboard may just be lying beside the Arduino (layout 13: a jumper
+            # 5 mm from the header was read as plugged into SCL), so it has to stop on it.
+            tx, ty = int(np.clip(pin.tip[0], 0, w - 1)), int(np.clip(pin.tip[1], 0, h - 1))
+            if not any(q.hole is not None for q in part.pins) and not at_uno[ty, tx]:
                 continue
             # Jumper wires are the same at both ends. One with a connector on the
             # breadboard has one here too, and is followed across the Arduino to where its
@@ -1670,6 +1923,266 @@ def _arduino_pins(parts, uno, scene_img, masks, camera):
         if runner_up:
             part.notes.append(f"Arduino {name} could also be {runner_up}")
         part.confidence = _confidence(part.pins)
+
+
+def _lead_chroma(wire):
+    """How much colour a wire has (Lab chroma of its typical pixel): about 5 for black, 40 and up for red."""
+    lab = cv2.cvtColor(np.asarray(wire.bgr, np.uint8).reshape(1, 1, 3), cv2.COLOR_BGR2LAB)[0, 0].astype(np.float32)
+    return float(np.hypot(lab[1] - 128, lab[2] - 128))
+
+
+def _two_parts(blob, chroma):
+    """Take a wide object apart where a strongly coloured thing lies against one that is not.
+
+    A propeller on a motor's shaft touches the motor's can, and the two come out of
+    wide_objects as one outline. Returns the masks of the parts, or the object alone when
+    it is all of a kind. Each part has to be sizeable by itself: a red lead across a motor
+    or the label on a box is no second thing.
+    """
+    k = int(3 * MM) | 1
+    disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    strong = cv2.morphologyEx(((blob > 0) & (chroma > THING_STRONG)).astype(np.uint8), cv2.MORPH_OPEN, disc)
+    rest = cv2.morphologyEx(((blob > 0) & (strong == 0)).astype(np.uint8), cv2.MORPH_OPEN, disc)
+    found = []
+    for mask in (strong, rest):
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        found.append([(labels == j).astype(np.uint8) for j in range(1, count)
+                      if stats[j, cv2.CC_STAT_AREA] >= THING_PART_MM2 * MM ** 2])
+    if not found[0] or not found[1]:
+        return [blob]
+    return found[0] + found[1]
+
+
+def _desk_around(sheath, blob, x, y, band_mm):
+    """Share of the band of desk round a thing that something lies on.
+
+    `blob` is the thing's mask in its box at (x, y). An LED lying loose has clear desk all
+    round it (its bare legs do not show); a wide spot where two wires touch has the wires
+    leading off it.
+    """
+    h, w = sheath.shape
+    bh, bw = blob.shape
+    k = int(2 * band_mm * MM) | 1
+    m = k // 2 + 1
+    x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(w, x + bw + m), min(h, y + bh + m)
+    body = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    body[y - y0:y - y0 + bh, x - x0:x - x0 + bw] = blob
+    band = (cv2.dilate(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0) & (body == 0)
+    return float((sheath[y0:y1, x0:x1] > 0)[band].mean()) if band.any() else 1.0
+
+
+def _desk_things(scene_img, objects, sheath, parts):
+    """Name the wide objects on the desk that can be told by their look.
+
+    A small DC motor, the propeller that goes on it, and a potentiometer or an LED lying
+    loose. Returns the new parts. A motor's leads are taken out of `parts`: they are the
+    motor's pins, and what matters is where their far ends go and which is which. The red
+    lead is the positive one and the black lead the negative one (Jason, 2026-12-05: a
+    motor's leads are always red and black). A propeller that touches a motor is on it.
+    """
+    things = []
+    h, w = objects.shape
+    lab = cv2.cvtColor(cv2.GaussianBlur(scene_img, (0, 0), 0.04 * P), cv2.COLOR_BGR2LAB)
+    colour = cv2.magnitude(lab[..., 1].astype(np.float32) - 128, lab[..., 2].astype(np.float32) - 128)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(objects, connectivity=8)
+    grown = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(3 * MM) | 1, int(3 * MM) | 1))
+    pieces = []
+    for i in range(1, count):
+        ox, oy, ow, oh, area = stats[i]
+        if area / MM ** 2 < LED_LYING_AREA_MM2[0]:
+            continue
+        whole = (labels[oy:oy + oh, ox:ox + ow] == i).astype(np.uint8)
+        apart = _two_parts(whole, colour[oy:oy + oh, ox:ox + ow]) if area / MM ** 2 >= 2 * THING_PART_MM2 else [whole]
+        for piece in apart:
+            px, py, pw, ph = cv2.boundingRect(piece)
+            pieces.append((ox + px, oy + py, pw, ph, piece[py:py + ph, px:px + pw], i))
+
+    with_fan = set()    # the objects with a large strongly coloured part: a propeller, or what may be one
+    with_motor = set()  # the objects a motor was found in
+    beside_motor = []   # (object, part) for strongly coloured parts that are a propeller only beside a motor
+    for x, y, bw, bh, blob, whole_object in pieces:
+        area_mm2 = float(blob.sum()) / MM ** 2
+        core = cv2.erode(blob, grown) > 0  # the thing itself: its outline was grown by 1.5 mm
+        if not core.any():
+            continue
+        local = max(cv2.findContours(blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+        (_, _), (rw, rh), _ = cv2.minAreaRect(local)
+        long_mm, short_mm = max(rw, rh) / MM, min(rw, rh) / MM
+        solid = cv2.contourArea(local) / max(1.0, cv2.contourArea(cv2.convexHull(local)))
+        pixels = lab[y:y + bh, x:x + bw][core].astype(np.float32)
+        light = pixels[:, 0]
+        chroma = np.hypot(pixels[:, 1] - 128, pixels[:, 2] - 128)
+        grey, vivid, dark = float((chroma < MOTOR_GREY_CHROMA).mean()), float((chroma > 35).mean()), float((light < 70).mean())
+        outline = (local.reshape(-1, 2) + np.array([x, y])).astype(np.float32)
+        box = (int(x), int(y), int(bw), int(bh))
+        # With a propeller on its shaft a motor shows less of its can: the hub covers one end
+        motor_area, motor_long = MOTOR_UNDER_FAN if whole_object in with_fan else (MOTOR_AREA_MM2[0], MOTOR_SIDES_MM[0][0])
+
+        if area_mm2 < POT_LYING_AREA_MM2[0]:
+            name = color_name(scene_img[y:y + bh, x:x + bw][core])
+            if LED_LYING_AREA_MM2[0] <= area_mm2 <= LED_LYING_AREA_MM2[1] \
+                    and LED_LYING_SIDES_MM[0][0] <= long_mm <= LED_LYING_SIDES_MM[0][1] \
+                    and LED_LYING_SIDES_MM[1][0] <= short_mm <= LED_LYING_SIDES_MM[1][1] \
+                    and solid > LED_LYING_SOLID and float(np.median(chroma)) >= LED_LYING_CHROMA \
+                    and name not in ("black", "gray", "white") \
+                    and _desk_around(sheath, blob, x, y, LED_LYING_CLEAR_MM) <= LED_LYING_ALONE:
+                part = Part(kind="led", color=name, box=box, on_board=False, confidence=0.5,
+                            notes=["lying loose on the desk"])
+                part.outline = outline
+                things.append(part)
+        elif vivid > FAN_VIVID and area_mm2 >= FAN_ON_MOTOR_MM2:
+            # A propeller's blades leave deep gaps between them in its convex outline
+            dents = 0
+            hull = cv2.convexHull(local, returnPoints=False)
+            if len(hull) > 3:
+                try:
+                    defects = cv2.convexityDefects(local, hull)
+                    if defects is not None:
+                        dents = int((defects.reshape(-1, 4)[:, 3] / 256.0 > FAN_DENT_MM * MM).sum())
+                except cv2.error:
+                    pass
+            part = Part(kind="fan", color=color_name(scene_img[y:y + bh, x:x + bw][core]), box=box, on_board=False,
+                        confidence=0.6)
+            part.outline = outline
+            if dents >= 2 and area_mm2 >= FAN_AREA_MM2:
+                things.append(part)
+            else:
+                # On a motor's shaft a propeller is seen from any side: two blades, or one,
+                # and no gaps to count. It is one all the same if the rest of this object
+                # turns out to be a motor.
+                beside_motor.append((whole_object, part))
+            with_fan.add(whole_object)
+        elif dark > POT_LYING_DARK and POT_LYING_AREA_MM2[0] <= area_mm2 <= POT_LYING_AREA_MM2[1] \
+                and long_mm <= POT_LYING_SIDES_MM[0] and short_mm >= POT_LYING_SIDES_MM[1]:
+            part = Part(kind="potentiometer", color="black", box=box, on_board=False, confidence=0.5,
+                        notes=["lying loose on the desk"])
+            part.outline = outline
+            things.append(part)
+        elif grey > MOTOR_GREY and float(np.median(light)) > MOTOR_LIGHT and solid > MOTOR_SOLID \
+                and motor_area <= area_mm2 <= MOTOR_AREA_MM2[1] \
+                and motor_long <= long_mm <= MOTOR_SIDES_MM[0][1] \
+                and MOTOR_SIDES_MM[1][0] <= short_mm <= MOTOR_SIDES_MM[1][1]:
+            part = Part(kind="motor", color="silver", box=box, on_board=False)
+            part.outline = outline
+            part.extra_paths = []
+            # Its leads: a wire that stops at the motor, or one that stops near it against
+            # something that runs on to the motor. One lead often dips under the other on
+            # the way in, and is then lost a centimetre or two short.
+            m = int(MOTOR_LEAD_NEAR_MM * MM)
+            wx0, wy0, wx1, wy1 = max(0, x - m), max(0, y - m), min(w, x + bw + m), min(h, y + bh + m)
+            body = np.zeros((wy1 - wy0, wx1 - wx0), np.uint8)
+            body[y - wy0:y - wy0 + bh, x - wx0:x - wx0 + bw] = blob
+            k = int(2 * MOTOR_LEAD_AT_MM * MM) | 1
+            at_motor = cv2.dilate(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+            _, joined = cv2.connectedComponents(((sheath[wy0:wy1, wx0:wx1] > 0) | (at_motor > 0)).astype(np.uint8), connectivity=8)
+            inside_y, inside_x = np.nonzero(body)
+            runs_on = cv2.dilate((joined == joined[inside_y[0], inside_x[0]]).astype(np.uint8),
+                                 np.ones((int(3 * MM) | 1, int(3 * MM) | 1), np.uint8))
+            leads = []
+            for wire in parts:
+                if wire.kind != "wire" or len(wire.pins) != 2:
+                    continue
+                here = []
+                for pin in wire.pins:
+                    tx, ty = int(round(pin.tip[0])) - wx0, int(round(pin.tip[1])) - wy0
+                    inside = 0 <= tx < wx1 - wx0 and 0 <= ty < wy1 - wy0
+                    loose_end = pin.hole is None and pin.socket is None
+                    here.append(0 if not (inside and loose_end) else 2 if at_motor[ty, tx] else 1 if runs_on[ty, tx] else 0)
+                if max(here) == 1 and wire.color not in ("red", "black"):
+                    continue  # away from the motor only its own leads count, and those are red and black
+                if max(here) and min(here) == 0:
+                    leads.append((max(here), wire, wire.pins[int(np.argmin(here))]))
+            leads.sort(key=lambda lead: -lead[0])
+            leads = [(wire, far, _lead_chroma(wire)) for _, wire, far in leads[:2]]  # a DC motor has two
+            # Black is the one with no colour. Of two leads the less coloured is the black
+            # one, whatever names the colours were given; one lead alone goes by its own.
+            leads.sort(key=lambda lead: -lead[2])
+            for n, (wire, far, chroma) in enumerate(leads):
+                black = n == 1 if len(leads) == 2 else chroma < BLACK_CHROMA_MOST
+                far.role, far.lead = ("negative", "black") if black else ("positive", "red")
+                if far.end_on and far.hole is not None:
+                    # A motor's leads are thin and limp. They do not lever the connector
+                    # over the way a stiff jumper does, so one seen end-on stands on its
+                    # pin, in the hole it hides, whatever its shape points at.
+                    was = far.hole.label
+                    far.hole, far.xy = far.end_on[0], far.end_on[0].xy
+                    doubt = far.end_on[1].label if len(far.end_on) > 1 else was if was != far.hole.label else None
+                    wire.notes = [note for note in wire.notes if not note.startswith(was + " could also be")]
+                    if doubt:
+                        wire.notes.append(f"{far.hole.label} could also be {doubt}")
+                part.pins.append(far)
+                part.extra_paths += [wire.path] + getattr(wire, "extra_paths", [])
+                part.notes += wire.notes
+                parts[:] = [p for p in parts if p is not wire]
+            sure = len(leads) != 2 or (leads[0][2] - leads[1][2] >= MOTOR_LEADS_UNLIKE and leads[1][2] < BLACK_CHROMA_MOST)
+            if not sure:
+                part.notes.append("could not tell the red lead from the black one by colour; positive and negative may be swapped")
+            part.confidence = min([0.6 if sure else 0.3] + [_confidence([pin]) for pin in part.pins])
+            if len(part.pins) < 2:
+                part.notes.append(f"{len(part.pins)} of its 2 leads found")
+            things.append(part)
+            with_motor.add(whole_object)
+
+    things += [part for whole_object, part in beside_motor if whole_object in with_motor]
+    # A propeller against a motor is on its shaft
+    reach = FAN_ON_MOTOR_MM * MM
+    for fan in [t for t in things if t.kind == "fan"]:
+        for motor in [t for t in things if t.kind == "motor"]:
+            fx, fy, fw, fh = fan.box
+            mx, my, mw, mh = motor.box
+            if fx - reach > mx + mw or mx - reach > fx + fw or fy - reach > my + mh or my - reach > fy + fh:
+                continue
+            a, b = fan.outline[::4], motor.outline[::4]
+            gap = float(np.sqrt(((a[:, None, :] - b[None, :, :]) ** 2).sum(axis=2)).min())
+            if gap <= reach:
+                fan.attached_to = motor
+                fan.notes.append("on the motor's shaft")
+                break
+    return things
+
+
+def _desk_buttons(scene_img, valid, keep_out):
+    """Push buttons (6 mm tactile switches) lying face up on the desk.
+
+    A button's top is a small bright square of metal, about the desk's own colour but far
+    lighter, so nothing else in the scanner marks it. It is looked for by itself: a square
+    patch much lighter than the desk round it, with the dark plunger in its middle.
+    `keep_out` marks the breadboard, the Arduino and the wide objects, which have white of
+    their own. Returns the buttons as parts with no pins.
+    """
+    h, w = valid.shape
+    light = cv2.cvtColor(cv2.GaussianBlur(scene_img, (0, 0), 0.04 * P), cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
+    desk = ((valid > 0) & (keep_out == 0)).astype(np.float32)
+    k = int(BUTTON_DESK_MM * MM) | 1
+    around = cv2.blur(light * desk, (k, k)) / np.maximum(cv2.blur(desk, (k, k)), 1e-3)  # the desk's lightness thereabouts
+    white = ((light - around >= BUTTON_LIGHTER) & (desk > 0)).astype(np.uint8)
+    k = int(1.0 * MM) | 1  # wider than a part's bare leg or the glint along a wire
+    white = cv2.morphologyEx(white, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    # The four dark rivets at the corners cut the bright top into its four sides: join them up
+    k = int(BUTTON_RIVET_MM * MM) | 1
+    white = cv2.morphologyEx(white, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    buttons = []
+    for outline in cv2.findContours(white, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]:
+        (cx, cy), (rw, rh), _ = rect = cv2.minAreaRect(outline)
+        long_mm, short_mm = max(rw, rh) / MM, min(rw, rh) / MM
+        if not (BUTTON_SIDES_MM[0] <= short_mm and long_mm <= BUTTON_SIDES_MM[1] and long_mm <= BUTTON_SQUARE * short_mm):
+            continue
+        if cv2.contourArea(outline) < BUTTON_FILLS * rw * rh:
+            continue
+        # The plunger: a dark round spot in the middle of the square
+        r = int(BUTTON_PLUNGER_MM / 2 * MM)
+        x0, y0 = int(round(cx)) - r, int(round(cy)) - r
+        if x0 < 0 or y0 < 0 or x0 + 2 * r + 1 > w or y0 + 2 * r + 1 > h:
+            continue
+        spot = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)) > 0
+        middle = float(np.median(light[y0:y0 + 2 * r + 1, x0:x0 + 2 * r + 1][spot]))
+        if float(around[int(round(cy)), int(round(cx))]) - middle < BUTTON_PLUNGER_DARKER:
+            continue
+        part = Part(kind="button", color="silver", box=cv2.boundingRect(outline), on_board=False, confidence=0.5,
+                    notes=["lying loose on the desk"])
+        part.outline = cv2.boxPoints(((cx, cy), (rw + 2 * MM, rh + 2 * MM), rect[2])).astype(np.float32)
+        buttons.append(part)
+    return buttons
 
 
 def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None):
@@ -1738,7 +2251,10 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
 
     fg[objects > 0] = 0
     # Two wires of different colours that cross would trace as one tangled shape
-    fg[_colour_seams(scene_img, masks["colored"])] = 0
+    off_board = np.ones((h, w), np.uint8)
+    off_board[fy0:fy1, fx0:fx1] = 0
+    off_board[uno_zone > 0] = 0
+    fg[_colour_seams(scene_img, masks["colored"], masks["dark"], off_board)] = 0
     reach = int(3 * MM) | 1
     near_object = cv2.dilate(objects, np.ones((reach, reach), np.uint8)) | uno_zone
     from_object = cv2.distanceTransform((objects == 0).astype(np.uint8), cv2.DIST_L2, 3)
@@ -1746,6 +2262,7 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     edge = cv2.erode(valid, np.ones((int(4 * MM) | 1, int(4 * MM) | 1), np.uint8)) == 0
 
     led_centres = [(led.box[0] + led.box[2] / 2, led.box[1] + led.box[3] / 2) for led in parts]
+    masks["traced"] = fg  # the exact shapes that are followed below, for looking at when a trace goes wrong
     count, labels, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
     for i in range(1, count):
         x, y, bw, bh, area = stats[i]
@@ -1810,6 +2327,26 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
             part.confidence = _confidence(part.pins) * (1.0 if all(p.hole for p in part.pins) else 0.4)
             parts.append(part)
             continue
+        # The same banded bar lying on the desk is a resistor that is not plugged in. Its
+        # bare legs do not show against the wood, so the body is all there is of it. Clear
+        # of any wide object: the wires in a parts box leave short banded slivers at its rim.
+        cx, cy = int(np.clip(center[0], 0, w - 1)), int(np.clip(center[1], 0, h - 1))
+        if not on_board and not among_holes and length_mm < RESISTOR_LOOSE_MM and 4.5 <= body_long <= 11 \
+                and 1.4 <= body_short <= 3.6 and float(local_colored[thick].mean()) > 0.3 \
+                and from_object[cy, cx] >= SLIVER_REACH and not uno_zone[cy, cx] \
+                and color_name(scene_img[y:y + bh, x:x + bw][thick]) not in ("black", "gray", "white") \
+                and _banding(scene_img[y:y + bh, x:x + bw], thick) >= RESISTOR_BANDING:
+            part.kind, part.on_board = "resistor", False
+            part.color = color_name(scene_img[y:y + bh, x:x + bw][thick])
+            part.confidence = 0.5
+            part.notes.append("lying loose on the desk")
+            k = int(2 * MM) | 1
+            around = cv2.dilate(cv2.copyMakeBorder(mask, k, k, k, k, cv2.BORDER_CONSTANT, value=0),
+                                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+            ring = max(cv2.findContours(around, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+            part.outline = ring.reshape(-1, 2).astype(np.float32) + origin - k
+            parts.append(part)
+            continue
         # Short flat jumpers are a few holes long. Only believe something that short if it
         # is coloured all along and not one of the + and - marks printed past the rail ends.
         short = length_mm < 12
@@ -1830,6 +2367,7 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
             near_board = fx0 - P <= tip[0] <= fx1 + P and fy0 - P <= tip[1] <= fy1 + P
             housing = _housing_pin(housings, path, from_start, camera) if near_board else None
             grey = set()
+            stands_on = None
             if housing is not None:
                 direction = housing.axis
                 if housing.label:
@@ -1845,11 +2383,27 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
                     # The shape points at no hole, as happens when the wire leaves a
                     # housing seen end-on sideways. Fall back on where it stands.
                     pin_xy = housing.upright
+                hidden = _holes_under(housing, holes) if housing.upright is not None else []
+                if housing.upright is not None:
+                    stands_on = _standing_holes(masks, holes, housing, hidden)  # kept for a motor's lead (see _desk_things)
+                if hidden and _in_plain_view(masks, holes, housing, pin_xy):
+                    # Seen end-on, and the hole its far tip points at is empty: it stands
+                    # on its pin, in the hole it hides
+                    pin_xy = holes.points[hidden[0]].astype(np.float32)
+                    if len(hidden) > 1:
+                        part.notes.append(f"{holes.labels[hidden[0]]} could also be {holes.labels[hidden[1]]}")
             # A connector that was not picked out as a housing still leaves black around the
             # wire's end. A bare-ended wire leaves none: its coloured sheath runs to the hole.
             black_mm2 = _area_around(black, tip, 1.5 * P) / MM ** 2
             housed = housing is not None or black_mm2 >= CONNECTOR_BLACK_MM2
+            if housing is None and near_board:
+                stands_on = _framed_holes(black, tip, holes, camera)  # kept for a motor's lead, like the holes under a connector
             if not housed and near_board:
+                ahead = _straight_on(full_mask, path if from_start else path[::-1])
+                if ahead is not None and float((ahead[0] - tip) @ ahead[1]) >= HOOKED_END * P:
+                    # The wire's shape runs on past where its centre line stops: the line
+                    # hooked aside just before the end
+                    tip, direction = ahead
                 tx, ty = int(np.clip(round(tip[0]), 0, w - 1)), int(np.clip(round(tip[1]), 0, h - 1))
                 reach = None
                 if at_tall_part[ty, tx]:
@@ -1895,7 +2449,7 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
                 part.notes.append(f"{hole.label} could also be {runner_up.label}")
             tx, ty = int(np.clip(round(tip[0]), 0, w - 1)), int(np.clip(round(tip[1]), 0, h - 1))
             pin = Pin(xy=(round(float(pin_xy[0]), 1), round(float(pin_xy[1]), 1)), direction=tuple(direction.tolist()),
-                      housed=housed, tip=(float(tip[0]), float(tip[1])))
+                      housed=housed, tip=(float(tip[0]), float(tip[1])), end_on=stands_on)
             if hole.distance <= 0.8:
                 pin.hole, pin.target, pin.xy = hole, "breadboard", hole.xy
             elif near_object[ty, tx]:
@@ -1932,10 +2486,26 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
             if part.kind == "cable" or len(set(pinned)) < 2 or beside_led:
                 continue
         parts.append(part)
-    parts = _join_broken_wires(parts, near_object)
+    k = int(3 * MM) | 1
+    on_desk = cv2.dilate(sheath, np.ones((k, k), np.uint8))
+    on_desk[fy0:fy1, fx0:fx1] = 0
+    parts = _join_broken_wires(parts, near_object, on_desk)
     if uno is not None:
         _arduino_pins(parts, uno, scene_img, masks, camera)
-    return parts + pots, masks, objects
+    things = _desk_things(scene_img, objects, sheath, parts)
+    # White of their own: the breadboard (a little past its face, where its sides show), the
+    # Arduino's printing, and whatever wide objects there are
+    # A button's own dark plunger is just wide enough to be cut out as a wide object, and that
+    # would hide the button (layout 15, second photo), so objects that small are looked at
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((objects > 0).astype(np.uint8), connectivity=8)
+    small = [i for i in range(1, count) if stats[i, cv2.CC_STAT_AREA] < BUTTON_OBJECT_MM2 * MM ** 2]
+    sizeable = ((objects > 0) & ~np.isin(labels, small)).astype(np.uint8)
+    k = int(2 * BUTTON_CLEAR_MM * MM) | 1
+    keep_out = cv2.dilate(sizeable, np.ones((k, k), np.uint8)) | uno_zone
+    m = int(BUTTON_CLEAR_MM * MM)
+    keep_out[max(0, fy0 - m):fy1 + m, max(0, fx0 - m):fx1 + m] = 1
+    things += _desk_buttons(scene_img, valid, keep_out)
+    return parts + pots + things, masks, objects
 
 
 # ---------------------------------------------------------------------------
@@ -2004,33 +2574,43 @@ def scan(image, orientation="auto", focal_ratio=None, zoom=1.0, led_leg_mm=None)
 
     def pin_dict(pin):
         if pin.socket is not None:
-            return {"target": "arduino", "pin": pin.socket, "net": f"uno:{pin.socket}"}
-        if pin.hole is None:
-            return {"target": pin.target}
-        out = {"target": "breadboard", "hole": pin.hole.label, "net": pin.hole.net,
-               "offset_pitches": round(pin.hole.distance, 2)}
+            out = {"target": "arduino", "pin": pin.socket, "net": f"uno:{pin.socket}"}
+        elif pin.hole is None:
+            out = {"target": pin.target}
+        else:
+            out = {"target": "breadboard", "hole": pin.hole.label, "net": pin.hole.net,
+                   "offset_pitches": round(pin.hole.distance, 2)}
         if pin.role:
             out["role"] = pin.role
+        if pin.lead:
+            out["lead"] = pin.lead
         return out
 
     def part_dict(p):
-        return {
+        out = {
             "type": p.kind,
             "color": p.color,
             "pins": [pin_dict(pin) for pin in p.pins],
             "confidence": round(p.confidence, 2),
             "notes": p.notes,
         }
+        if p.attached_to is not None:
+            out["attached_to"] = p.attached_to.kind
+        return out
 
-    # A part belongs to the circuit if any of its pins is in the breadboard or the Arduino
-    plugged = [p for p in parts if any(pin.hole is not None or pin.socket is not None for pin in p.pins)]
+    # A part belongs to the circuit if any of its pins is in the breadboard or the Arduino,
+    # and so does a part mounted on one that does (the fan on a plugged-in motor)
+    wired = [p for p in parts if any(pin.hole is not None or pin.socket is not None for pin in p.pins)]
+    plugged = [p for p in parts if any(p is q or p.attached_to is q for q in wired)]
     # Grey and white wires are outside what the scanner is asked to read, and a grey line
     # lying loose on the desk is more often the rim of a clear box or a clipped-off lead
-    loose = [p for p in parts if p not in plugged and p.color not in ("gray", "white")]
+    loose = [p for p in parts if not any(p is q for q in plugged)
+             and not (p.kind in ("wire", "cable") and p.color in ("gray", "white"))]
     result = {
         "board_found": True,
         "board": {
-            "px_per_hole": round(bb.source_px_per_mm(quad) * bb.PITCH_MM, 1),
+            "size": grid.board.name,
+            "px_per_hole": round(bb.source_px_per_mm(quad, grid.board) * bb.PITCH_MM, 1),
             "grid_score": round(grid.score, 2),
             "row_1_side": "right" if flipped else "left",
             "camera_height_mm": round(camera.height_mm),
@@ -2043,8 +2623,14 @@ def scan(image, orientation="auto", focal_ratio=None, zoom=1.0, led_leg_mm=None)
                 parts=plugged + loose, objects=objects)
 
 
+_POLARITY_MARKS = {"positive": " (+)", "negative": " (-)"}  # added to a pin's name in the pictures
 _KIND_COLORS = {"wire": (0, 160, 255), "resistor": (255, 0, 200), "led": (0, 0, 255), "cable": (160, 160, 160),
-                "potentiometer": (255, 255, 0)}
+                "potentiometer": (255, 255, 0), "motor": (60, 220, 60), "fan": (0, 220, 220), "button": (255, 140, 60)}
+
+
+def part_name(p):
+    """A part's name in the pictures: "wire red", "fan yellow on motor"."""
+    return f"{p.kind} {p.color}" + (f" on {p.attached_to.kind}" if p.attached_to is not None else "")
 
 
 def draw(scene_img, grid, parts, objects=None, uno=None):
@@ -2060,9 +2646,12 @@ def draw(scene_img, grid, parts, objects=None, uno=None):
         for path in [p.path] + getattr(p, "extra_paths", []):
             if path is not None and len(path) > 1:
                 cv2.polylines(out, [path.astype(np.int32)], False, color, 2, cv2.LINE_AA)
+        if getattr(p, "outline", None) is not None:
+            cv2.polylines(out, [p.outline.astype(np.int32)], True, color, 3, cv2.LINE_AA)
         x, y, w, h = p.box
-        cv2.putText(out, f"{p.kind} {p.color}", (x, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4, cv2.LINE_AA)
-        cv2.putText(out, f"{p.kind} {p.color}", (x, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
+        name = part_name(p)
+        cv2.putText(out, name, (x, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(out, name, (x, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2, cv2.LINE_AA)
         for pin in p.pins:
             if pin.xy is None:
                 continue
@@ -2076,6 +2665,7 @@ def draw(scene_img, grid, parts, objects=None, uno=None):
             else:
                 cv2.circle(out, (px, py), int(0.42 * P), (0, 255, 255), 2, cv2.LINE_AA)
                 label = pin.hole.label
+            label += _POLARITY_MARKS.get(pin.role, "")
             cv2.putText(out, label, (px + 10, py + 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 4, cv2.LINE_AA)
             cv2.putText(out, label, (px + 10, py + 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 1, cv2.LINE_AA)
     return out
