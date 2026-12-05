@@ -9,10 +9,12 @@ from typing import Annotated, Any, Literal, TypeVar
 
 from anthropic import APIError, APITimeoutError, Anthropic, RateLimitError
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from . import scanner
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -25,6 +27,7 @@ app.add_middleware(
 )
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_SCAN_BYTES = 16 * 1024 * 1024  # the scanner reads a full-resolution phone photo, which is not shrunk first
 IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
 
@@ -108,8 +111,10 @@ The vision field may contain structured breadboard detector JSON:
 - board_found=false means no breadboard was detected; empty parts/loose lists
   then provide no evidence about the circuit. board and arduino are diagnostics,
   not voltage readings or proof of correct wiring.
-- parts contains components with at least one plugged-in end; loose contains
-  unplugged desk wires, which must not be included in the circuit path.
+- parts contains components with at least one plugged-in end, and a fan on the
+  shaft of a plugged-in motor (no pins, attached_to 'motor'); loose contains what
+  lies unplugged on the desk: wires, and a motor, fan, potentiometer, led, resistor
+  or button with no pins. Nothing in loose may be included in the circuit path.
 - Each part has type, body/wire color, pins, confidence (0 to 1, the least certain
   pin), and notes describing ambiguity. Low confidence means uncertain, not wrong.
   Use notes and confidence to qualify conclusions and choose what to check.
@@ -120,6 +125,7 @@ The vision field may contain structured breadboard detector JSON:
 - Holes a-j with rows 1-63 identify terminal holes. Row nets a-e and f-j are
   separate across the center gap even when the row number matches. Rail holes
   such as A-34 use side A (beside a) or J (beside j), polarity and position 1-50.
+  When board.size is 'half' the rows are 1-30 and the rail positions 1-25.
   Rail polarity labels do not establish an actual supply voltage.
 - Use equal net labels as the detector's reported electrical connections:
   'row 16 f-j', 'rail A-', and 'uno:D8' are examples. GND1/GND2/GND3 are all Arduino
@@ -127,10 +133,12 @@ The vision field may contain structured breadboard detector JSON:
   Trace wires between nets and components between their terminal nets to reason
   about candidate circuit paths against the intended project. This is inferred
   topology, not a continuity measurement or verification of safe operation.
-- Potentiometers have three pins with role wiper or end. Pin array order has no
-  meaning for any part: never infer LED anode/cathode or potentiometer roles from
-  order. A resistor is not a short; an LED conducts directionally; a potentiometer
-  is a variable resistance network, not three shorted terminals.
+- Potentiometers have three pins with role wiper or end. A motor has two pins, the
+  far ends of its two leads, each with role positive or negative and lead red or
+  black. Pin array order has no meaning for any part: never infer LED anode/cathode
+  or potentiometer roles from order. A resistor is not a short; an LED conducts
+  directionally; a potentiometer is a variable resistance network, not three
+  shorted terminals; a motor is a load between its two terminal nets.
 - LED polarity, resistor resistance and pixel positions are not supplied. Body
   color does not encode resistor value or LED polarity. A cable is an unclassified
   lead. Ask for missing specifications only when needed for the next check.
@@ -275,3 +283,45 @@ def analyze_image(
         VisionAnalysis,
     )
     return VisionResponse(**analysis.model_dump())
+
+
+def run_scanner(scan: Any, *args: Any, no_photo_status: int) -> dict[str, Any]:
+    """Run the breadboard scanner (vision/) and turn its failures into HTTP errors."""
+    try:
+        return scan(*args)
+    except scanner.ScannerUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except scanner.NoPhoto as exc:
+        raise HTTPException(status_code=no_photo_status, detail=str(exc)) from exc
+
+
+@app.post("/api/vision/scan")
+def scan_snapshot(
+    image: Annotated[UploadFile, File(description="Overhead photo of the whole bench at full resolution: JPEG, PNG or WebP.")],
+    zoom: Annotated[float, Form(gt=0, le=10, description="Zoom the photo was taken at; the scanner needs it.")] = 1.0,
+) -> dict[str, Any]:
+    """Read the breadboard in an uploaded photo. Returns detector JSON to pass as `vision` to /api/assist."""
+    media_type = (image.content_type or "").split(";", 1)[0].strip().lower()
+    if media_type not in IMAGE_FORMATS:
+        raise HTTPException(status_code=415, detail="Upload a JPEG, PNG, or WebP photo.")
+    raw = image.file.read(MAX_SCAN_BYTES + 1)
+    if len(raw) > MAX_SCAN_BYTES:
+        raise HTTPException(status_code=413, detail="Photos must be 16 MiB or smaller.")
+    if not raw:
+        raise HTTPException(status_code=400, detail="The photo is empty.")
+    return run_scanner(scanner.scan_upload, raw, zoom, no_photo_status=400)
+
+
+@app.post("/api/vision/scan/camera")
+def scan_bench() -> dict[str, Any]:
+    """Take a photo with the bench camera (vision/config.json) and read the breadboard in it."""
+    return run_scanner(scanner.scan_camera, no_photo_status=503)
+
+
+@app.get("/api/vision/scan/picture")
+def scan_picture() -> Response:
+    """The latest scan's photo, flattened, with every part and pin the scanner read drawn on it."""
+    picture = scanner.last_picture()
+    if picture is None:
+        raise HTTPException(status_code=404, detail="No scan has been made yet.")
+    return Response(content=picture, media_type="image/jpeg", headers={"Cache-Control": "no-store"})

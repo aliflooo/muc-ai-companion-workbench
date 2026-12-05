@@ -5,3 +5,8 @@ python-dotenv>=1,<2
 pydantic>=2.9,<3
 python-multipart>=0.0.20,<1
 pillow>=11,<13
+
+# Breadboard scanner (vision/). Developed and scored on opencv-python 5.0, numpy 2.5 and scikit-image 0.26.
+numpy>=1.26
+opencv-python>=4.8
+scikit-image>=0.22

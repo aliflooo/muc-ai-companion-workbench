@@ -58,6 +58,34 @@ upload a close-up JPEG, PNG or WebP (up to 5 MiB) as `image` to `POST /api/visio
 Pass the returned JSON object as `vision` alongside your `message` in `POST /api/assist`.
 Supply a fresh photo after swapping a component.
 
+## Breadboard scanner
+
+`vision/` holds the scanner that reads the real bench: one overhead photo in, every part with
+the breadboard holes or Arduino pins its ends are in out. It is classical computer vision
+(OpenCV), with no model and no API key. The backend runs it through `backend/scanner.py`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /api/vision/scan/camera` | Takes a photo with the bench camera and scans it. |
+| `POST /api/vision/scan` | Scans an uploaded photo: `image`, plus `zoom`, the zoom it was taken at. |
+| `GET /api/vision/scan/picture` | The latest scan's photo with every part and pin drawn on it (JPEG). |
+
+Both scan endpoints return the detector JSON that the assistant prompt describes. Pass it as
+`vision` in `POST /api/assist`. `vision/mock/` has sample results, and `vision/mock/README.md`
+explains the format.
+
+The bench camera is an Android phone running the IP Webcam app, mounted looking straight down
+at the breadboard and the Arduino. Copy `vision/config.example.json` to `vision/config.json`
+and put in the phone's address. A scan takes about ten seconds.
+
+It reads jumper wires, LEDs, resistors, the kit's trimmer potentiometer and a small DC motor
+(with which lead is positive) on a full-size or half-size breadboard beside an Arduino Uno,
+and names parts lying loose on the desk. It does not read LED polarity or resistor values.
+`vision/evaluate.py` scores it against the boards recorded in `vision/truth.json`; the photos
+those name are kept out of git.
+
+The frontend does not call these endpoints yet.
+
 ## Scripts
 
 | Command | Description |
@@ -80,6 +108,8 @@ or mark a check as **Wrong call**.
 
 ```
 .devcontainer/          Dev container (Node 22, npm ci, ports 5173/4173)
+backend/                FastAPI backend: Claude chat and photo analysis (main.py), scanner bridge (scanner.py)
+vision/                 Breadboard scanner (Python, OpenCV); see "Breadboard scanner" above
 public/camera/          Stand-in overhead camera frames (SVG)
 src/
   main.jsx              Entry: fonts, styles, <App />
