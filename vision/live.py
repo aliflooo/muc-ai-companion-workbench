@@ -66,18 +66,27 @@ class Video(threading.Thread):
         self.error = None
         self._jpeg = None
         self._waiting = threading.Event()
+        self._stopped = threading.Event()
 
     def run(self):
         threading.Thread(target=self._decode, daemon=True).start()
-        while True:
+        while not self._stopped.is_set():
             try:
                 for jpeg in capture.video_frames(self.base_url):
+                    if self._stopped.is_set():
+                        break
                     self._jpeg = jpeg
                     self._waiting.set()
-                self.error = "the stream ended"
+                else:
+                    self.error = "the stream ended"
             except Exception as e:  # anything the network can throw: the answer is always to reconnect
                 self.error = str(e)
-            time.sleep(1.0)
+            self._stopped.wait(1.0)
+
+    def stop(self):
+        """Let go of the phone's stream. A stopped video is not started again: make a new one."""
+        self._stopped.set()
+        self._waiting.set()
 
     def _decode(self):
         """Turn the newest frame into a picture. This runs apart from the receiving, so that
@@ -85,6 +94,8 @@ class Video(threading.Thread):
         while True:
             self._waiting.wait()
             self._waiting.clear()
+            if self._stopped.is_set():
+                return
             frame = cv2.imdecode(np.frombuffer(self._jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
             if frame is not None:
                 self.frame, self.arrived, self.error = frame, time.time(), None
@@ -199,12 +210,16 @@ class Reading:
     def scene_to(self, size):
         """The matrix taking scene pixels to a picture of `size` that shows the camera's whole view.
 
-        The video shows the same view as the photo. They differ by a pixel or two, and by
-        up to a third of a percent in scale as the lens refocuses, which is not worth
-        chasing: at its worst it moves a ring a fifth of a hole.
+        The video shows the photo's full width. Beside 2560x1440 video the phone takes
+        3840x2160 photos, and the two show the same view. Beside 1920x1080 video it takes
+        4080x3060 photos, and the video is their middle band (measured 2026-12-05: right to
+        half a pixel). Otherwise they differ by a pixel or two, and by up to a third of a
+        percent in scale as the lens refocuses, which is not worth chasing: at its worst
+        it moves a ring a fifth of a hole.
         """
         h, w = self.photo.shape[:2]
-        return np.diag([size[0] / w, size[1] / h, 1.0]) @ np.linalg.inv(self.H_scene)
+        k = size[0] / w
+        return np.array([[k, 0, 0], [0, k, (size[1] - k * h) / 2], [0, 0, 1.0]]) @ np.linalg.inv(self.H_scene)
 
 
 def _read_photos(base_url, zoom, led_leg_mm, orders, done, taking_photo):
@@ -280,6 +295,112 @@ class Scanner:
         if reading.found:
             self.usual = reading.seconds
         return reading
+
+    def stop(self):
+        """End the process, in the middle of a reading if need be."""
+        self.process.terminate()
+        self.process.join(2.0)
+        for line in (self.orders, self.done):
+            line.close()
+            line.cancel_join_thread()
+
+
+class Watch:
+    """The phone's video, and the scanner reading photo after photo of what it shows.
+
+    The window below shows this, and so does the team's app (backend/live_view.py there).
+    Call `look` many times a second. After it `frame` is the newest picture of the video,
+    and `reading` is what to draw over it.
+    """
+
+    def __init__(self, base_url, zoom, led_leg_mm=None):
+        self.base_url = base_url
+        self.video = Video(base_url)
+        self.scanner = Scanner(base_url, zoom, led_leg_mm)
+        self.video.start()
+        self.movement = Movement()
+        self.frame = None
+        self.reading = None           # the last reading that showed the board: what is drawn
+        self.failed = None            # why the last photo gave nothing to draw, if it did not
+        self.at_once = True           # a photo is wanted whatever else is true: at the start, and when one is asked for
+        self.began = time.time()
+        self.readings = 0             # photos read so far
+        self.pictures = 0             # which picture of the video `frame` is
+        self._last_motion = 0.0       # when the video last showed something moving
+        self._last_photo = 0.0        # when the last photo that has been read was taken
+        self._quiet_until = self._retry_at = 0.0
+
+    def live(self, now):
+        """Whether the video is arriving."""
+        return self.frame is not None and now - self.video.arrived < 2.0
+
+    def look(self, now):
+        """Take in what has arrived since the last call, and order the next photo when one is due.
+        Returns whether the video has a new picture."""
+        scanner = self.scanner
+        new_picture = self.video.count != self.pictures
+        if new_picture:
+            self.pictures, self.frame = self.video.count, self.video.frame
+            if scanner.taking_photo:
+                self._quiet_until = now + QUIET_AFTER_PHOTO
+            if now < self._quiet_until:
+                self.movement.forget()
+            elif self.movement.seen(self.frame, now):
+                if now - self._last_motion > 2.0:
+                    print(f"{time.strftime('%H:%M:%S')}  movement", flush=True)
+                self._last_motion = now
+
+        result = scanner.result()
+        if result is not None:
+            took = f"{result.seconds:.1f} s"
+            self._last_photo = result.taken or now
+            self.readings += 1
+            if result.error is not None:
+                self.failed, self._retry_at = f"The reading failed ({result.error})", now + RETRY_AFTER
+                print(f"{time.strftime('%H:%M:%S')}  failed after {took}: {result.error}", flush=True)
+            elif not result.found:
+                self.failed, self._retry_at = "No breadboard found in the last photo", now + RETRY_AFTER
+                print(f"{time.strftime('%H:%M:%S')}  no breadboard found ({took})", flush=True)
+            else:
+                self.reading, self.failed = result, None
+                r = result.result
+                print(f"{time.strftime('%H:%M:%S')}  {len(r['parts'])} parts, {len(r['loose'])} loose, Arduino "
+                      f"{'found' if r['arduino']['found'] else 'not found'}, {took}", flush=True)
+        if self.reading is not None and self.failed and now - self.reading.taken > FORGET_AFTER:
+            self.reading = None  # the board has been out of sight too long to go on showing where it was
+
+        # The next photo: at once while things are moving, now and then while they are not
+        if self.failed:
+            due = now > self._retry_at
+        else:
+            due = self._last_motion > self._last_photo or now - self._last_photo > CHECK_EVERY
+        if self.live(now) and not scanner.busy and (due or self.at_once):
+            scanner.ask()
+            self.at_once = False
+        return new_picture
+
+    def status(self, now):
+        """One line on what is being shown, and the colour that goes with it."""
+        reading, scanner = self.reading, self.scanner
+        age = f"{now - reading.taken:.0f} s ago" if reading is not None else ""
+        about = f" of about {scanner.usual:.0f}" if scanner.usual else ""
+        if not self.live(now):
+            if self.video.error is None and now - self.began < 5:
+                return f"Connecting to the phone at {self.base_url}", AMBER
+            return f"No video from the phone at {self.base_url}: trying again", RED
+        if self.failed:
+            return self.failed + (f". Showing the reading from {age}" if reading is not None else ""), RED
+        if reading is None:
+            return f"Reading the board: {now - scanner.started:.0f} s{about}", AMBER
+        n = len(reading.result["parts"])
+        status = f"{n} part{'' if n == 1 else 's'}, from the photo taken {age}"
+        if scanner.busy:
+            status += f". Reading the next: {now - scanner.started:.0f} s{about}"
+        return status, GREEN
+
+    def close(self):
+        self.video.stop()
+        self.scanner.stop()
 
 
 # ---------------------------------------------------------------------------
@@ -404,34 +525,40 @@ def draw_reading(canvas, s, T, show_holes=True, show_names=True):
         _text(canvas, *label)
 
 
-def camera_view(frame, reading):
+def camera_view(frame, reading, size=PICTURE):
     """The video as the camera sees it. Returns (picture, matrix from scene pixels to the picture)."""
-    picture = cv2.resize(frame, PICTURE, interpolation=cv2.INTER_AREA)
+    picture = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
     if reading is None or not reading.found:
         return picture, None
-    return picture, reading.scene_to(PICTURE)
+    return picture, reading.scene_to(size)
 
 
-def close_up_view(frame, reading):
+def close_up_view(frame, reading, size=PICTURE):
     """The video flattened and turned so the board lies level, as large as the circuit allows."""
     x0, y0, x1, y1 = reading.shapes.close_up
-    k = min(PICTURE[0] / (x1 - x0), PICTURE[1] / (y1 - y0))
-    T = np.array([[k, 0, PICTURE[0] / 2 - k * (x0 + x1) / 2], [0, k, PICTURE[1] / 2 - k * (y0 + y1) / 2], [0, 0, 1.0]])
+    k = min(size[0] / (x1 - x0), size[1] / (y1 - y0))
+    T = np.array([[k, 0, size[0] / 2 - k * (x0 + x1) / 2], [0, k, size[1] / 2 - k * (y0 + y1) / 2], [0, 0, 1.0]])
     from_video = np.linalg.inv(reading.scene_to((frame.shape[1], frame.shape[0])))
-    picture = cv2.warpPerspective(frame, T @ from_video, PICTURE, flags=cv2.INTER_LINEAR, borderValue=(30, 30, 30))
+    picture = cv2.warpPerspective(frame, T @ from_video, size, flags=cv2.INTER_LINEAR, borderValue=(30, 30, 30))
     return picture, T
+
+
+def picture_of(frame, reading, view="camera", show_holes=True, show_names=True, size=PICTURE):
+    """The video in the view asked for, `size` pixels large, with the reading drawn on it."""
+    if frame is None:
+        picture, T = np.full((size[1], size[0], 3), 30, np.uint8), None
+    elif view == "close-up" and reading is not None and reading.found:
+        picture, T = close_up_view(frame, reading, size)
+    else:
+        picture, T = camera_view(frame, reading, size)
+    if T is not None:
+        draw_reading(picture, reading.shapes, T, show_holes, show_names)
+    return picture
 
 
 def compose(frame, reading, view, show_holes, show_names, status, colour, hint):
     """The whole window: the status line, and under it the video with the reading drawn on."""
-    if frame is None:
-        picture, T = np.full((PICTURE[1], PICTURE[0], 3), 30, np.uint8), None
-    elif view == "close-up" and reading is not None and reading.found:
-        picture, T = close_up_view(frame, reading)
-    else:
-        picture, T = camera_view(frame, reading)
-    if T is not None:
-        draw_reading(picture, reading.shapes, T, show_holes, show_names)
+    picture = picture_of(frame, reading, view, show_holes, show_names)
 
     bar = np.full((BAR, PICTURE[0], 3), 30, np.uint8)
     cv2.circle(bar, (24, BAR // 2), 9, colour, -1, cv2.LINE_AA)
@@ -468,10 +595,7 @@ def run(args):
     except OSError as e:
         raise SystemExit(f"Can't reach the phone at {base_url} ({e}). Is IP Webcam running, and its server started?")
 
-    video = Video(base_url)
-    scanner = Scanner(base_url, zoom, args.led_legs)
-    video.start()
-    movement = Movement()
+    watch = Watch(base_url, zoom, args.led_legs)
 
     if not args.no_window:
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO | cv2.WINDOW_GUI_NORMAL)
@@ -481,84 +605,22 @@ def run(args):
         Path(args.record).parent.mkdir(parents=True, exist_ok=True)
         recorder = cv2.VideoWriter(args.record, cv2.VideoWriter_fourcc(*"mp4v"), 15, (PICTURE[0], PICTURE[1] + BAR))
 
-    frame, seen = None, 0
     canvas, drawn_at = None, 0.0
-    reading = None            # the last reading that showed the board: what is drawn
-    failed = None             # why the last photo gave nothing to draw, if it did not
-    at_once = True            # a photo is wanted whatever else is true: at the start, and when space is pressed
     began = time.time()
-    last_motion = 0.0         # when the video last showed something moving
-    last_photo = 0.0          # when the last photo that has been read was taken
-    quiet_until = retry_at = note_until = 0.0
-    note = ""
+    note, note_until = "", 0.0
     view, show_holes, show_names, full_screen = args.view, True, True, False
-    shown = readings = 0
+    shown = 0
     hint = "space: read now   v: view   g: holes   n: names   s: save   f: full screen   q: quit"
 
     while True:
         now = time.time()
-        new_picture = video.count != seen
-        if new_picture:
-            seen, frame = video.count, video.frame
-            if scanner.taking_photo:
-                quiet_until = now + QUIET_AFTER_PHOTO
-            if now < quiet_until:
-                movement.forget()
-            elif movement.seen(frame, now):
-                if now - last_motion > 2.0:
-                    print(f"{time.strftime('%H:%M:%S')}  movement", flush=True)
-                last_motion = now
-        live = frame is not None and now - video.arrived < 2.0
-
-        result = scanner.result()
-        if result is not None:
-            took = f"{result.seconds:.1f} s"
-            last_photo = result.taken or now
-            readings += 1
-            if result.error is not None:
-                failed, retry_at = f"The reading failed ({result.error})", now + RETRY_AFTER
-                print(f"{time.strftime('%H:%M:%S')}  failed after {took}: {result.error}", flush=True)
-            elif not result.found:
-                failed, retry_at = "No breadboard found in the last photo", now + RETRY_AFTER
-                print(f"{time.strftime('%H:%M:%S')}  no breadboard found ({took})", flush=True)
-            else:
-                reading, failed = result, None
-                r = result.result
-                print(f"{time.strftime('%H:%M:%S')}  {len(r['parts'])} parts, {len(r['loose'])} loose, Arduino "
-                      f"{'found' if r['arduino']['found'] else 'not found'}, {took}", flush=True)
-        if reading is not None and failed and now - reading.taken > FORGET_AFTER:
-            reading = None  # the board has been out of sight too long to go on showing where it was
-
-        # The next photo: at once while things are moving, now and then while they are not
-        if failed:
-            due = now > retry_at
-        else:
-            due = last_motion > last_photo or now - last_photo > CHECK_EVERY
-        if live and not scanner.busy and (due or at_once):
-            scanner.ask()
-            at_once = False
-
-        age = f"{now - reading.taken:.0f} s ago" if reading is not None else ""
-        about = f" of about {scanner.usual:.0f}" if scanner.usual else ""
-        if not live:
-            status, colour = f"No video from the phone at {base_url}: trying again", RED
-            if video.error is None and now - began < 5:
-                status, colour = f"Connecting to the phone at {base_url}", AMBER
-        elif now < note_until:
+        new_picture = watch.look(now)
+        status, colour = watch.status(now)
+        if now < note_until and watch.live(now):
             status, colour = note, GREEN
-        elif failed:
-            status, colour = failed + (f". Showing the reading from {age}" if reading is not None else ""), RED
-        elif reading is None:
-            status, colour = f"Reading the board: {now - scanner.started:.0f} s{about}", AMBER
-        else:
-            n = len(reading.result["parts"])
-            status = f"{n} part{'' if n == 1 else 's'}, from the photo taken {age}"
-            if scanner.busy:
-                status += f". Reading the next: {now - scanner.started:.0f} s{about}"
-            colour = GREEN
 
         if new_picture or canvas is None or now - drawn_at > 0.25:
-            canvas = compose(frame, reading, view, show_holes, show_names, status, colour, hint)
+            canvas = compose(watch.frame, watch.reading, view, show_holes, show_names, status, colour, hint)
             drawn_at = now
             shown += 1
             if not args.no_window:
@@ -577,7 +639,7 @@ def run(args):
         if key in (ord("q"), 27):
             break
         if key == ord(" "):
-            at_once = True
+            watch.at_once = True
         elif key == ord("v"):
             view = "close-up" if view == "camera" else "camera"
         elif key == ord("g"):
@@ -589,7 +651,7 @@ def run(args):
             cv2.setWindowProperty(WINDOW, cv2.WND_PROP_FULLSCREEN,
                                   cv2.WINDOW_FULLSCREEN if full_screen else cv2.WINDOW_NORMAL)
         elif key == ord("s"):
-            stem = save(Path(args.out), canvas, reading)
+            stem = save(Path(args.out), canvas, watch.reading)
             note, note_until = f"Saved as {stem.name}_view.jpg in {stem.parent}", now + 3.0
         if args.seconds and now - began > args.seconds:
             break
@@ -597,10 +659,10 @@ def run(args):
     if recorder is not None:
         recorder.release()
     cv2.destroyAllWindows()
-    scanner.process.terminate()
+    watch.close()
     ran = max(1e-6, time.time() - began)
-    print(f"{shown / ran:.1f} pictures a second shown, {readings} photos read"
-          + (f", one every {ran / readings:.1f} s" if readings else ""), flush=True)
+    print(f"{shown / ran:.1f} pictures a second shown, {watch.readings} photos read"
+          + (f", one every {ran / watch.readings:.1f} s" if watch.readings else ""), flush=True)
 
 
 if __name__ == "__main__":
