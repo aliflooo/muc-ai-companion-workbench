@@ -2,6 +2,7 @@ import { MOCK_MODE } from '../../state/mode.js';
 import { useEffect, useRef } from 'react';
 import { BOXES, IMAGES } from '../../data/lab.js';
 import { CameraView } from './Camera.jsx';
+import { LiveCamera } from './LiveCamera.jsx';
 
 // Keep the camera visible throughout the lab, regardless of the internal phase.
 export function ContextPanel({ state }) {
@@ -17,7 +18,7 @@ export function ContextPanel({ state }) {
       <div className="panel-body scroll">
         <section className="section">
           <div className="section-head"><h2>Overhead camera</h2></div>
-          {MOCK_MODE ? <><CameraView {...frame} live={false} flash={state.highlight} /><p className="camera-preview-note">Simulated preview. Live camera integration in progress.</p></> : <div className="camera-offline">Camera not connected<p>Live camera integration in progress.</p></div>}
+          {MOCK_MODE ? <><CameraView {...frame} live={false} flash={state.highlight} /><p className="camera-preview-note">Simulated preview. Live camera integration in progress.</p></> : <LiveCamera />}
         </section>
       </div>
     </aside>

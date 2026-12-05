@@ -120,3 +120,14 @@ code { color: var(--accent-text); }
 .mock-prompts { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 0; }
 .mock-prompts .chip { background: var(--bg); border: 1px solid var(--border); }
 .mock-mode .lab-label { border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; }
+
+/* Live camera: the bench video with the scanner's reading drawn on it, made by the backend. */
+.camera-live { aspect-ratio: 16 / 9; background: #1e1e1e; }
+.camera-live > img { object-fit: contain; cursor: zoom-in; }
+.camera-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.camera-controls .segmented button:disabled { opacity: 0.45; }
+.camera-status { display: flex; align-items: flex-start; gap: 7px; margin: 10px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.camera-status .tag-dot { margin-top: 6px; }
+.live-camera-large { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; justify-content: center; padding: 16px 20px; background: #121212; }
+.live-camera-large .camera-live { flex: none; width: min(100%, calc((100vh - 120px) * 16 / 9)); margin: 0 auto; }
+.live-camera-large .camera-live > img { cursor: zoom-out; }

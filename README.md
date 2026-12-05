@@ -69,10 +69,19 @@ the breadboard holes or Arduino pins its ends are in out. It is classical comput
 | `POST /api/vision/scan/camera` | Takes a photo with the bench camera and scans it. |
 | `POST /api/vision/scan` | Scans an uploaded photo: `image`, plus `zoom`, the zoom it was taken at. |
 | `GET /api/vision/scan/picture` | The latest scan's photo with every part and pin drawn on it (JPEG). |
+| `GET /api/vision/live` | The live view: the camera's video with the latest reading drawn over it, as pictures for an `<img>` (`multipart/x-mixed-replace`). `view` is `camera` or `close-up`, `width` is 320 to 1920. |
+| `GET /api/vision/live/status` | Whether the live view has video, and one line on what it shows. Asking keeps the camera running. |
+| `GET /api/vision/live/reading` | The reading the live view is drawing, as detector JSON. 404 while there is none. |
 
-Both scan endpoints return the detector JSON that the assistant prompt describes. Pass it as
-`vision` in `POST /api/assist`. `vision/mock/` has sample results, and `vision/mock/README.md`
-explains the format.
+Both scan endpoints and the live reading return the detector JSON that the assistant prompt
+describes. Pass it as `vision` in `POST /api/assist`. `vision/mock/` has sample results, and
+`vision/mock/README.md` explains the format.
+
+In normal mode the Overhead camera panel shows the live view (`src/components/panel/LiveCamera.jsx`,
+`backend/live_view.py`). The video is for showing only: each reading comes from a full-resolution
+photo, one after another while something on the bench moves and one every quarter of a minute
+while nothing does, so the drawing can be ten to twenty seconds behind the video. The camera and
+the scanner run only while a page is open, and stop ten seconds after the last one closes.
 
 The bench camera is an Android phone running the IP Webcam app, mounted looking straight down
 at the breadboard and the Arduino. Copy `vision/config.example.json` to `vision/config.json`
@@ -84,7 +93,8 @@ and names parts lying loose on the desk. It does not read LED polarity or resist
 `vision/evaluate.py` scores it against the boards recorded in `vision/truth.json`; the photos
 those name are kept out of git.
 
-The frontend does not call these endpoints yet.
+The chat does not send a reading yet: the frontend still passes an empty `vision` to
+`POST /api/assist`.
 
 ## Scripts
 
@@ -108,7 +118,7 @@ or mark a check as **Wrong call**.
 
 ```
 .devcontainer/          Dev container (Node 22, npm ci, ports 5173/4173)
-backend/                FastAPI backend: Claude chat and photo analysis (main.py), scanner bridge (scanner.py)
+backend/                FastAPI backend: Claude chat and photo analysis (main.py), scanner bridge (scanner.py), live view (live_view.py)
 vision/                 Breadboard scanner (Python, OpenCV); see "Breadboard scanner" above
 public/camera/          Stand-in overhead camera frames (SVG)
 src/

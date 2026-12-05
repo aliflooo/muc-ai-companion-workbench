@@ -1,7 +1,9 @@
+import asyncio
 import base64
 import json
 import logging
 import os
+import time
 import warnings
 from io import BytesIO
 from pathlib import Path
@@ -9,12 +11,13 @@ from typing import Annotated, Any, Literal, TypeVar
 
 from anthropic import APIError, APITimeoutError, Anthropic, RateLimitError
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import scanner
+from . import live_view, scanner
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -28,6 +31,8 @@ app.add_middleware(
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_SCAN_BYTES = 16 * 1024 * 1024  # the scanner reads a full-resolution phone photo, which is not shrunk first
+LIVE_PICTURES_A_SECOND = 12  # the live view sends no more than this
+LIVE_GIVE_UP_AFTER = 10  # seconds without a picture before the live view's reply ends
 IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
 
@@ -325,3 +330,54 @@ def scan_picture() -> Response:
     if picture is None:
         raise HTTPException(status_code=404, detail="No scan has been made yet.")
     return Response(content=picture, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+class WithoutLiveStatus(logging.Filter):
+    """Keeps the live view's status, which every open page asks for once a second, out of the access log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/vision/live/status" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(WithoutLiveStatus())
+
+
+@app.get("/api/vision/live")
+async def live_pictures(
+    view: Annotated[Literal["camera", "close-up"], Query(description="The camera's own view, or the circuit flattened and enlarged.")] = "camera",
+    width: Annotated[int, Query(ge=320, le=1920, description="Width of the pictures in pixels.")] = 960,
+) -> StreamingResponse:
+    """The bench camera's video with the scanner's latest reading drawn over it, for an <img> to show.
+
+    One reply that goes on for as long as it is read: a JPEG after each part header
+    (multipart/x-mixed-replace). It ends by itself when the camera gives no pictures.
+    """
+    async def pictures():
+        stamp, quiet = None, 0
+        while quiet < LIVE_GIVE_UP_AFTER:
+            began = time.monotonic()
+            made = await asyncio.to_thread(live_view.view.picture, view, width, stamp)  # waits up to a second
+            if made is None:
+                quiet += 1
+                continue
+            (stamp, jpeg), quiet = made, 0
+            yield b"--picture\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%b\r\n" % (len(jpeg), jpeg)
+            await asyncio.sleep(max(0.0, 1 / LIVE_PICTURES_A_SECOND - (time.monotonic() - began)))
+
+    return StreamingResponse(pictures(), media_type="multipart/x-mixed-replace; boundary=picture",
+                             headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/vision/live/status")
+def live_status() -> dict[str, Any]:
+    """Whether the live view has pictures to show, and one line on what it shows. Asking starts the camera."""
+    return live_view.view.status()
+
+
+@app.get("/api/vision/live/reading")
+def live_reading() -> dict[str, Any]:
+    """The reading the live view is drawing: detector JSON to pass as `vision` to /api/assist."""
+    reading = live_view.view.reading()
+    if reading is None:
+        raise HTTPException(status_code=404, detail="The live view has no reading of the board at the moment.")
+    return reading
