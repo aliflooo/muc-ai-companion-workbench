@@ -6,7 +6,8 @@ pydantic>=2.9,<3
 python-multipart>=0.0.20,<1
 pillow>=11,<13
 
-# Breadboard scanner (vision/). Developed and scored on opencv-python 5.0, numpy 2.5 and scikit-image 0.26.
+# Breadboard scanner (vision/). Scored on opencv-python 5.0.0.93, numpy 2.5 and scikit-image 0.26.
+# OpenCV is pinned: with 5.1.0.95 one of the 673 scored wire ends reads a different hole.
 numpy>=1.26
-opencv-python>=4.8
+opencv-python==5.0.0.93
 scikit-image>=0.22
