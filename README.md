@@ -83,6 +83,14 @@ photo, one after another while something on the bench moves and one every quarte
 while nothing does, so the drawing can be ten to twenty seconds behind the video. The camera and
 the scanner run only while a page is open, and stop ten seconds after the last one closes.
 
+Under the camera are the two cards of the first prototype. **Board readings** (`BoardReadings.jsx`)
+lists volts, milliamps and milliwatts for rows 1 to 8; nothing measures the board yet, so every
+value is a dash in both modes. **Parts** (`Parts.jsx`, `partsData.js`) shows what needs attention,
+the lab's parts as need / have, and the extras. In normal mode its numbers come from the live
+reading: every part of a kind the scanner sees, on the board or on the desk, counted against what
+Lab 3 needs. The scanner tells kinds apart, not resistor values or LED colours. In mock mode the
+card shows the demo's wrong-resistor text.
+
 The bench camera is an Android phone running the IP Webcam app, mounted looking straight down
 at the breadboard and the Arduino. Copy `vision/config.example.json` to `vision/config.json`
 and put in the phone's address. A scan takes about ten seconds.
@@ -134,7 +142,7 @@ src/
     AppBar.jsx          Project switcher, phases, bench status, reset
     sidebar/            Per-scene sidebars (timeline, progress, tips)
     chat/               Thread, message kinds, rich blocks (cards, options, chart, diff…)
-    panel/              Context panel tabs, camera view, board map
+    panel/              Context panel: camera view (live or mock), board readings, parts, board map
     ui/                 Icons and primitives (tags, buttons, status, resistor…)
   styles/
     tokens.css          Colours, type, sizes

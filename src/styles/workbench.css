@@ -132,3 +132,22 @@ code { color: var(--accent-text); }
 .live-camera-large .camera-live { flex: none; width: min(100%, calc((100vh - 120px) * 16 / 9)); margin: 0 auto; }
 .live-camera-large .camera-live > img { cursor: zoom-out; }
 .msg-seen { margin-left: auto; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Board readings and parts: the two cards of the first prototype, under the camera. */
+.readings-summary { display: flex; justify-content: space-around; gap: 5px; padding: 8px 4px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.readings-summary strong { font-size: 13px; }
+.readings-table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.readings-table th, .readings-table td { height: 22px; padding: 3px 2px; font-size: 12px; }
+.readings-table th { color: var(--text-2); font-weight: 500; }
+.readings-table thead { border-bottom: 1px solid var(--border); }
+.readings-table tbody tr + tr { border-top: 1px solid var(--soft); }
+.readings-table td:last-child { width: 22px; padding-right: 5px; text-align: right; color: var(--ok); font-weight: 700; }
+.readings-table td.bad { color: var(--err); }
+.parts { gap: 6px; }
+.parts > small { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+.parts > small.alert { color: var(--err); }
+.part { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; line-height: 1.4; }
+.part code { font: inherit; padding: 0; background: none; white-space: nowrap; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.part-tags { display: flex; flex-wrap: wrap; gap: 5px; font-size: 12px; }
+.part-tags > span { padding: 3px 6px; border-radius: 5px; line-height: 1.2; background: var(--tag-green-bg); color: var(--tag-green-fg); }
+.part-tags.extra > span { background: var(--tag-gray-bg); color: var(--text-2); }

@@ -1,47 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { BACKEND } from './useLiveCamera.js';
 
-const BACKEND = 'http://localhost:8000';
 const DOTS = { good: 'var(--dot-green)', busy: 'var(--dot-yellow)', bad: 'var(--dot-red)' };
-const STARTING = { video: false, reading: false, session: null, tone: 'busy', message: 'Starting the camera' };
-const NO_BACKEND = { video: false, reading: false, session: null, tone: 'bad', message: 'The backend on localhost:8000 is not answering.' };
 const VIEWS = [['camera', 'Camera'], ['close-up', 'Close-up']];
 
 /**
  * The bench camera's video with the breadboard scanner's latest reading drawn over it.
  *
  * The backend makes the pictures (GET /api/vision/live): the browser only shows them.
- * Asking for the status once a second is what keeps the backend's camera running, so
- * the camera and the scanner stop a few seconds after this panel goes away.
+ * `status` is useLiveStatus's answer, which the panel asks for once a second.
  */
-export function LiveCamera() {
-  const [status, setStatus] = useState(STARTING);
+export function LiveCamera({ status }) {
   const [view, setView] = useState('camera');
   const [large, setLarge] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const broken = useRef(false); // the pictures stopped arriving: ask for them afresh at the next status
-
-  useEffect(() => {
-    let stopped = false;
-    let timer;
-    async function ask() {
-      let answer = NO_BACKEND;
-      try {
-        const response = await fetch(`${BACKEND}/api/vision/live/status`);
-        if (response.ok) answer = await response.json();
-      } catch {
-        // the backend is not running: say so, and keep asking
-      }
-      if (stopped) return;
-      setStatus(answer);
-      if (broken.current) {
-        broken.current = false;
-        setAttempt(n => n + 1);
-      }
-      timer = setTimeout(ask, 1000);
-    }
-    ask();
-    return () => { stopped = true; clearTimeout(timer); };
-  }, []);
+  const [brokenAt, setBrokenAt] = useState(null); // the status tick at which the pictures stopped arriving
 
   useEffect(() => {
     if (!large) return undefined;
@@ -63,14 +35,17 @@ export function LiveCamera() {
   return (
     <div className={`live-camera${large ? ' live-camera-large' : ''}`}>
       <figure className="camera camera-live">
-        <img
-          key={`${status.session}-${attempt}`}
-          src={`${BACKEND}/api/vision/live?view=${shown}&width=${large ? 1600 : 640}`}
-          alt="Live overhead view of the bench, with the parts and pins the scanner read drawn on it"
-          title={large ? 'Click to make smaller' : 'Click to enlarge'}
-          onClick={() => setLarge(!large)}
-          onError={() => { broken.current = true; }}
-        />
+        {/* After the pictures break off they are asked for afresh at the next status, not at once */}
+        {brokenAt !== status.tick && (
+          <img
+            key={`${status.session}-${brokenAt}`}
+            src={`${BACKEND}/api/vision/live?view=${shown}&width=${large ? 1600 : 640}`}
+            alt="Live overhead view of the bench, with the parts and pins the scanner read drawn on it"
+            title={large ? 'Click to make smaller' : 'Click to enlarge'}
+            onClick={() => setLarge(!large)}
+            onError={() => setBrokenAt(status.tick)}
+          />
+        )}
         <span className="cam-live"><span />Live</span>
       </figure>
       <div className="camera-controls">

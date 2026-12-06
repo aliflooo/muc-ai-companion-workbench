@@ -338,14 +338,16 @@ def scan_picture() -> Response:
     return Response(content=picture, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-class WithoutLiveStatus(logging.Filter):
-    """Keeps the live view's status, which every open page asks for once a second, out of the access log."""
+class WithoutLivePolling(logging.Filter):
+    """Keeps what every open page asks for again and again out of the access log:
+    the live view's status once a second, and its reading every three."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        return "/api/vision/live/status" not in record.getMessage()
+        message = record.getMessage()
+        return "/api/vision/live/status" not in message and "/api/vision/live/reading" not in message
 
 
-logging.getLogger("uvicorn.access").addFilter(WithoutLiveStatus())
+logging.getLogger("uvicorn.access").addFilter(WithoutLivePolling())
 
 
 @app.get("/api/vision/live")
