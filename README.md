@@ -12,12 +12,12 @@ with the student.
 
 | Column | What it does |
 | --- | --- |
-| **Sidebar** (left) | Where you are: course labs, setup checklist, build spec, parts, steps or tests, with a progress bar. |
-| **Chat** (centre) | The conversation. Every check posts a collapsible *run log* (camera / board / plan / serial / code) before its verdict. Questions are numbered options (press **1**, **2** or **3**). Suggested replies sit above the composer. |
-| **Context panel** (right) | Evidence for the current step: camera with detections, the row-by-row readings, a board map of plan vs. reality, the plan, code and serial, and a session timeline. |
+| **Lab steps** (left) | Lab 3's six steps on a timeline with a progress bar. In live mode the steps come from Claude's first plan and students tick them off themselves. |
+| **Lab assistant** (centre) | The conversation. In mock mode it opens on the wrong-resistor check; two suggested questions sit above the input. |
+| **Overhead camera** (right) | A simulated camera frame in mock mode; *Camera not connected* in live mode. |
 
-The app bar shows the project switcher, the phases (Plan · Parts · Build · Test), bench status
-(click it to open bench setup) and **Reset demo**.
+The header shows the app name, the lab, a light/dark toggle and **Reset demo** (**New session** in live mode).
+Dark mode is the default; the choice is remembered in the browser.
 
 ## Getting started
 
@@ -91,10 +91,10 @@ src/
     AppBar.jsx          Project switcher, phases, bench status, reset
     sidebar/            Per-scene sidebars (timeline, progress, tips)
     chat/               Thread, message kinds, rich blocks (cards, options, chart, diff…)
-    panel/              Context panel tabs, camera view, board map
+    panel/              Overhead camera
     ui/                 Icons and primitives (tags, buttons, status, resistor…)
   styles/
-    tokens.css          Colours, type, sizes
+    tokens.css          Colours, type, sizes (light theme, plus the dark theme under data-theme="dark")
     app.css             Component styles and responsive rules (stacks below 1000px)
 ```
 

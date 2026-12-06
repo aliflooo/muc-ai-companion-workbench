@@ -1,5 +1,10 @@
-/* Design tokens — Notion-like neutrals with one blue accent. */
+/*
+ * Design tokens. Two themes, switched with data-theme on <html>:
+ *   dark (default)  the warm charcoal palette with a gold accent
+ *   light           Notion-like neutrals with one blue accent
+ */
 :root {
+  color-scheme: light;
   --font: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
 
@@ -43,8 +48,71 @@
   --shadow-float: 0 0 0 1px var(--border), 0 2px 6px -2px rgba(15, 15, 15, 0.1);
   --shadow-menu: 0 0 0 1px var(--border), 0 8px 24px -6px rgba(15, 15, 15, 0.18);
 
+  --on-accent: #ffffff;     /* text and icons on accent buttons */
+  --line-strong: #d6d4ce;   /* dashed placeholders, empty step nodes */
+  --line-done: #bfe0cb;     /* finished part of the step timeline */
+  --you-bg: var(--soft);    /* the student's chat bubble */
+  --you-fg: var(--text);
+  --thread-bg: var(--bg);
+  --scrollbar: #d9d8d4;
+  --code: #eb5757;
+  --focus-ring: #b9d6f5;
+
   --appbar-h: 52px;
   --sidebar-w: 272px;
   --panel-w: 376px;
   --thread-w: 720px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #242424;
+  --side: #242424;
+  --text: #f0ede6;
+  --text-2: #bcb6aa;
+  --text-3: #a49d90;
+  --border: #45413b;
+  --soft: #35322e;
+  --hover: #38342e;
+  --active: #40382b;
+  --track: #45413b;
+
+  --accent: #c5a466;
+  --accent-hover: #d9b77b;
+  --accent-soft: #3b3223;
+  --accent-text: #e8cc95;
+
+  --err: #efa58d;
+  --ok: #9ac9ae;
+  --warn: #e5c17e;
+
+  --callout-red: #382b27;
+  --callout-gray: #2c2b28;
+  --callout-yellow: #393123;
+  --callout-blue: #343027;
+
+  --tag-gray-bg: #35322e;   --tag-gray-fg: #d0c9bd;
+  --tag-red-bg: #482f29;    --tag-red-fg: #ffc0ad;
+  --tag-green-bg: #283830;  --tag-green-fg: #acd0bb;
+  --tag-blue-bg: #3b3223;   --tag-blue-fg: #ead4a9;
+  --tag-yellow-bg: #443821; --tag-yellow-fg: #efd6a4;
+
+  --dot-gray: #a49d90;
+  --dot-red: #e7977b;
+  --dot-green: #639b7c;
+  --dot-yellow: #c5a466;
+
+  --shadow-card: none;
+  --shadow-float: 0 0 0 1px var(--border);
+  --shadow-menu: 0 0 0 1px var(--border), 0 8px 24px -6px rgba(0, 0, 0, 0.5);
+
+  --on-accent: #211c13;
+  --line-strong: #5a554b;
+  --line-done: #639b7c;
+  --you-bg: #c5a466;
+  --you-fg: #211c13;
+  --thread-bg: #202020;
+  --scrollbar: #5a554b;
+  --code: #e8cc95;
+  --focus-ring: #c5a466;
 }
