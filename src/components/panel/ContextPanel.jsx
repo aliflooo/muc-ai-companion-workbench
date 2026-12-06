@@ -28,7 +28,7 @@ export function ContextPanel({ state }) {
           {MOCK_MODE ? <><CameraView {...frame} live={false} flash={state.highlight} /><p className="camera-preview-note">Simulated preview. Live camera integration in progress.</p></> : <LiveCamera status={status} />}
         </section>
         <BoardReadings />
-        <Parts {...(MOCK_MODE ? mockParts(state) : liveParts(vision))} />
+        <Parts {...(MOCK_MODE ? mockParts(state) : liveParts(vision, state.project))} />
       </div>
     </aside>
   );

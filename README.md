@@ -86,10 +86,11 @@ the scanner run only while a page is open, and stop ten seconds after the last o
 Under the camera are the two cards of the first prototype. **Board readings** (`BoardReadings.jsx`)
 lists volts, milliamps and milliwatts for rows 1 to 8; nothing measures the board yet, so every
 value is a dash in both modes. **Parts** (`Parts.jsx`, `partsData.js`) shows what needs attention,
-the lab's parts as need / have, and the extras. In normal mode its numbers come from the live
+the project's parts as need / have, and the extras. In normal mode its numbers come from the live
 reading: every part of a kind the scanner sees, on the board or on the desk, counted against what
-Lab 3 needs. The scanner tells kinds apart, not resistor values or LED colours. In mock mode the
-card shows the demo's wrong-resistor text.
+the session's project needs (see "Projects" below). The scanner tells kinds apart, not resistor
+values or LED colours, and parts it cannot see at all (a transistor, a diode) are listed apart.
+In mock mode the card shows the demo's wrong-resistor text.
 
 The bench camera is an Android phone running the IP Webcam app, mounted looking straight down
 at the breadboard and the Arduino. Copy `vision/config.example.json` to `vision/config.json`
@@ -107,6 +108,26 @@ and the photo's age as `context.vision_age_seconds` (`withLiveReading` in `src/s
 The reply's header says what was sent. With no reading (camera off, or no board in sight) the
 question goes with an empty `vision`, as before. Mock mode sends no reading.
 
+## Projects
+
+In normal mode a session starts with no project. The empty chat shows the ready-made ones as
+cards (`src/components/chat/ProjectPicker.jsx`): Blink an LED, Spin a fan, and Learn the basics.
+Their steps and parts are written out in `src/data/projects.js`, so picking one needs no
+assistant and gives the same plan every time. To plan something else, describe it in the chat:
+in plan mode `POST /api/assist` may return a `plan` (title, goal, steps with a title and a
+detail each, and parts with a kind and a quantity) beside its message, and the app shows it as a
+card and makes it the session's project.
+
+A project is a draft until **Start building** is pressed: asking for a change gets a whole new
+plan, which replaces the draft. Once the build is started the Lab steps are fixed and ticked off
+by hand. If the assistant returns a changed plan during the build, the card asks whether to
+switch to it, and the step list changes only on a yes. Steps that kept their names, from the
+first one on, keep their ticks. **New session** goes back to no project.
+
+A plan the assistant writes is not checked by anything, and the card says so. The prompt in
+`backend/main.py` tells it how a breadboard's holes are joined and to trace each plan before
+returning it. The session's state is in `src/state/live.js`.
+
 ## Scripts
 
 | Command | Description |
@@ -119,7 +140,7 @@ question goes with an empty `vision`, as before. Mock mode sends no reading.
 
 ## Walking through the demo
 
-The app opens directly into Lab 3. Mock mode starts at the resistor troubleshooting example; normal mode starts with an empty conversation. Other lab and scene selection options are disabled. Reset demo restores the Lab 3 example; New session clears the real conversation.
+Mock mode opens directly into Lab 3, at the resistor troubleshooting example. Normal mode starts with no project and offers the ready-made ones (see "Projects" above). Other lab and scene selection options are disabled. Reset demo restores the Lab 3 example; New session clears the real conversation and its project.
 
 Things to try during a build: type *done* (or click the suggested reply), answer with the
 number keys, ask *"how do I read bands?"* or *"why 13 mA?"*, click **Show me on camera**,
@@ -136,8 +157,10 @@ src/
   main.jsx              Entry: fonts, styles, <App />
   App.jsx               Shell: reducer, simulated check timer, number-key shortcuts
   state/session.js      The whole demo flow as a reducer (scenes, handlers, ?scene= presets)
+  state/live.js         Normal mode's session: the project, its steps, the chat request
   assistant/replies.js  Scripted replies used to populate demo presets
   data/lab.js           Lab content, camera boxes and crops, readings, sketch
+  data/projects.js      The ready-made projects a new session offers, with their steps and parts
   components/
     AppBar.jsx          Project switcher, phases, bench status, reset
     sidebar/            Per-scene sidebars (timeline, progress, tips)
@@ -162,4 +185,4 @@ camera and board services. The message and block shapes can stay the same.
 
 ## Mock mode and normal mode
 
-Copy `.env.example` to `.env` (or add the setting to your existing `.env` without overwriting backend secrets). Set `VITE_MOCK_MODE=true` for demo presets, or `false` for a fresh real session (default). Restart Vite after changing it. Mock mode retains the existing Claude chat integration and scripted demo controls. Normal mode ignores scene URL presets, starts with no chat or checklist, sends messages to the existing `/api/assist` endpoint without simulated evidence, and displays the first planning checklist returned by Claude. Checkboxes are self-reported, not verified. Camera integration is not implemented here. The backend is unchanged. Never prefix API keys with VITE_.
+Copy `.env.example` to `.env` (or add the setting to your existing `.env` without overwriting backend secrets). Set `VITE_MOCK_MODE=true` for demo presets, or `false` for a fresh real session (default). Restart Vite after changing it. Mock mode retains the existing Claude chat integration and scripted demo controls. Normal mode ignores scene URL presets, starts with no chat and no project, sends messages to the `/api/assist` endpoint without simulated evidence, and takes its Lab steps from the project that is picked or planned (see "Projects"). Checkboxes are self-reported, not verified. `VITE_BACKEND_URL` points the page at a backend other than `http://localhost:8000`. Never prefix API keys with VITE_.

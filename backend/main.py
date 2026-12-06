@@ -59,6 +59,34 @@ class AssistRequest(BaseModel):
     measurements: dict[str, Any] = Field(default_factory=dict)
 
 
+class PlanStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    title: str
+    detail: str
+
+
+class PlanPart(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    name: str
+    # What the bench scanner calls the part, so the app can count it in view; "other" is anything it cannot see
+    kind: Literal["led", "resistor", "wire", "potentiometer", "motor", "fan", "button", "arduino", "breadboard", "other"]
+    quantity: int
+    note: str
+
+
+class ProjectPlan(BaseModel):
+    """A whole project. The app makes its steps the lab's step list and its parts the parts list."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    title: str
+    goal: str
+    steps: list[PlanStep]
+    parts: list[PlanPart]
+
+
 class AssistResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
@@ -66,6 +94,7 @@ class AssistResponse(BaseModel):
     checklist: list[str] = Field(default_factory=list)
     next_action: str = Field(min_length=1)
     warnings: list[str] = Field(default_factory=list)
+    plan: ProjectPlan | None = None  # only when the project is created or changed
 
 
 class DetectedComponent(BaseModel):
@@ -93,7 +122,8 @@ class VisionResponse(VisionAnalysis):
 
 
 SYSTEM_PROMPT = """You are an electronics lab companion for beginner, low-voltage
-Arduino breadboard projects. In plan mode, propose an ordered checklist; in
+Arduino breadboard projects. In plan mode, help the student choose a project and
+plan it, as "Projects and plans" below describes; in
 guide mode, help with the application's current step (1-based); in debug mode,
 explain evidence, possible causes, and a useful check.
 Use the supplied materials inventory and recent conversation instead of asking
@@ -112,6 +142,51 @@ Keep the explanation to two short sentences. Use at most three short checklist
 items when needed and one next action; do not repeat the same action in every
 field. Include warnings only when relevant to the immediate task.
 Distinguish supplied observations, calculations, and hypotheses.
+Projects and plans:
+- context.phase is 'choosing' (no project yet), 'planning' (a plan is drafted and
+  the build has not started) or 'building' (the student has started the build).
+  steps and materials.required are the current project's, and empty while choosing.
+- The plan field is the whole project: a short title, a one-sentence goal, the
+  ordered build steps and the parts list. The application shows it to the student
+  and makes its steps the lab's step list. Return plan only to create the project
+  or to change it. Otherwise return plan as null: never restate the current plan
+  in it, and never use it to report progress. The limits on message and checklist
+  above do not apply to plan.
+- While choosing or planning, help the student settle what to build. When what
+  they want is unclear, ask one short question at a time (what it should do, which
+  parts they have). Once it is clear enough to build, return plan. When they ask
+  for a change to a drafted plan, return the complete revised plan, not only the
+  steps that changed.
+- While building, the steps are fixed. Return plan only when the student asks to
+  change what is being built, or a step cannot be done with the parts they have.
+  Keep the steps that still apply word for word, and tell the student that the
+  step list changes only if they accept the new plan.
+- A plan has 4 to 10 steps. Each step has a title of at most six words and a
+  detail of one to three sentences naming exact holes, rows, rails or Arduino
+  pins. Begin with the USB cable unplugged and say in which step to plug it in.
+  Give every LED a series resistor. Never drive a motor straight from an Arduino
+  pin: switch it with a transistor or a driver and put a diode across it.
+- Place parts by how the breadboard is joined inside. In a numbered row the five
+  holes a-e are one connection and the five holes f-j are another; the two are
+  apart. Each rail is one connection along its length. So every leg of a part
+  goes in a different row, or in the same row on opposite sides of the centre
+  gap: two legs in one group of five are shorted together, and a part placed so
+  does nothing. A wire joins a part by going into the same group of five as the
+  part's leg, in a hole the part does not use. Name holes as the board prints
+  them, letter first: e10.
+- Before returning a plan, trace it. Follow the current from 5V or the output pin
+  through each part to GND and confirm every joint is a shared group of five or a
+  shared rail. Confirm that no row or rail joins 5V to GND without a load between
+  them, that no hole is used twice, and that the steps agree with each other and
+  with the parts list: a changed pin changes the sketch, a changed part changes
+  the parts list.
+- Each part has a name that includes its value ('220 ohm resistor'), a kind (led,
+  resistor, wire, potentiometer, motor, fan, button, arduino, breadboard, or other
+  for anything else), a quantity and a note, which may be empty. Count every
+  jumper wire the steps use. When vision is supplied, prefer parts the bench
+  reading shows, and still list a needed part that is not in view.
+- With a plan, message says in one or two sentences what the project does and that
+  the student can ask for changes or start building, and checklist stays empty.
 The vision field may contain structured breadboard detector JSON:
 - board_found=false means no breadboard was detected; empty parts/loose lists
   then provide no evidence about the circuit. board and arduino are diagnostics,
@@ -195,10 +270,11 @@ def request_claude(
     if not api_key or api_key == "your_api_key_here":
         raise HTTPException(status_code=503, detail="Set ANTHROPIC_API_KEY in the backend environment or root .env file.")
     try:
-        with Anthropic(api_key=api_key, timeout=30.0, max_retries=0) as client:
+        # A reply that carries a whole project plan is longer than a chat answer, and takes longer
+        with Anthropic(api_key=api_key, timeout=60.0, max_retries=0) as client:
             result = client.messages.parse(
                 model=os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5"),
-                max_tokens=2048,
+                max_tokens=8192,
                 system=system,
                 messages=[*[turn.model_dump() for turn in history or []], {"role": "user", "content": content}],
                 output_format=response_model,
@@ -272,7 +348,10 @@ def health() -> dict[str, str]:
 
 @app.post("/api/assist", response_model=AssistResponse)
 def assist(request: AssistRequest) -> AssistResponse:
-    return request_claude(SYSTEM_PROMPT, request.model_dump_json(exclude={"history"}), AssistResponse, request.history)
+    reply = request_claude(SYSTEM_PROMPT, request.model_dump_json(exclude={"history"}), AssistResponse, request.history)
+    if reply.plan is not None and not (reply.plan.title and any(step.title for step in reply.plan.steps)):
+        reply = reply.model_copy(update={"plan": None})  # a plan with no name or no steps is no plan
+    return reply
 
 
 @app.post("/api/vision/analyze", response_model=VisionResponse)

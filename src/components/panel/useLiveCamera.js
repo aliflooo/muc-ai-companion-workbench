@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-
-export const BACKEND = 'http://localhost:8000';
+import { BACKEND } from '../../state/mode.js';
 
 const STARTING = { video: false, reading: false, session: null, tone: 'busy', message: 'Starting the camera', tick: 0 };
-const NO_BACKEND = { video: false, reading: false, session: null, tone: 'bad', message: 'The backend on localhost:8000 is not answering.' };
+const NO_BACKEND = { video: false, reading: false, session: null, tone: 'bad', message: `The backend on ${new URL(BACKEND).host} is not answering.` };
 
 /**
  * The live view's status, asked for once a second: whether the bench camera has video,

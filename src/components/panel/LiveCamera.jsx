@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BACKEND } from './useLiveCamera.js';
+import { BACKEND } from '../../state/mode.js';
 
 const DOTS = { good: 'var(--dot-green)', busy: 'var(--dot-yellow)', bad: 'var(--dot-red)' };
 const VIEWS = [['camera', 'Camera'], ['close-up', 'Close-up']];

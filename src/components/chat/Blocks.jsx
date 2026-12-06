@@ -3,6 +3,7 @@ import { Rich } from '../../lib/text.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { Button, Kbd, Resistor, Status, Tag } from '../ui/Primitives.jsx';
 import { ZoomTile } from '../panel/Camera.jsx';
+import { PlanCard } from './PlanCard.jsx';
 
 /** Which icon marks each evidence source in a run log. */
 const SOURCE_ICON = { Camera: 'camera', Board: 'board', Plan: 'list', Serial: 'pulse', Code: 'code', Bench: 'zap' };
@@ -218,6 +219,7 @@ export function Block({ block, state, dispatch }) {
     case 'tiles': return <div className="grid-2">{block.tiles.map((t, i) => <ZoomTile key={i} {...t} />)}</div>;
     case 'decoder': return <Decoder />;
     case 'note': return <p className="note-text"><Rich text={block.text} /></p>;
+    case 'plan': return <PlanCard block={block} state={state} dispatch={dispatch} busy={busy} />;
     case 'chart': return <CurrentChart />;
     case 'diff': return <Diff block={block} dispatch={dispatch} busy={busy} />;
     case 'summary': return <Summary state={state} />;
