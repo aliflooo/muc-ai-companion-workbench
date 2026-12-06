@@ -126,7 +126,7 @@ export default function App() {
   }, [state, dispatch]);
 
   return (
-    <div className={`app${MOCK_MODE ? ' mock-mode' : ''}`}>
+    <div className="app">
       <AppBar state={state} dispatch={dispatch} />
       <div className="cols">
         <Sidebar state={state} dispatch={dispatch} />

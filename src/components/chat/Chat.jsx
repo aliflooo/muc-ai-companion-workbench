@@ -2,14 +2,38 @@ import { MOCK_MODE } from '../../state/mode.js';
 import { useEffect, useRef, useState } from 'react';
 import { Rich } from '../../lib/text.jsx';
 import { Icon } from '../ui/Icon.jsx';
-import { Status } from '../ui/Primitives.jsx';
+import { Button, Resistor, Status, Tag } from '../ui/Primitives.jsx';
 import { BANDS } from '../../data/lab.js';
-import { Resistor } from '../ui/Primitives.jsx';
 import { Block, RunLog } from './Blocks.jsx';
 
 function Message({ message, state, dispatch }) {
   const failed = MOCK_MODE && message.blocks?.find(b => b.type === 'check' && b.variant === 'fail');
-  if (failed) return <div className="msg-assistant"><div className="msg-body mock-check"><strong>Wrong resistor detected</strong><p>The board has a 10kΩ resistor.</p><div className="mock-resistors"><div><Resistor bands={BANDS['10k']} /><span>10kΩ · On board</span></div><div><Resistor bands={BANDS['220']} /><span>220Ω · Required</span></div></div><p>Swap in the 220Ω resistor, then check again.</p><button type="button" className="btn btn-sm" disabled={failed.answer != null || Boolean(state.pending)} onClick={() => dispatch({type:'answer', key:failed.key, value:'swapped'})}>I've swapped it</button></div></div>;
+  if (failed) {
+    const answered = failed.answer != null;
+    return (
+      <div className="msg-assistant">
+        <AssistantAvatar />
+        <div className="msg-body">
+          <div className="msg-meta"><b>Lab assistant</b><time>{message.time}</time></div>
+          <div className="card">
+            <div className="card-head"><span>Wrong resistor detected</span><Tag color="red" dot>Wrong value</Tag></div>
+            <div className="card-body">
+              <p className="card-text">The board has a 10kΩ resistor.</p>
+              <div className="grid-2">
+                <div className="resistor-cell bad"><Resistor bands={BANDS['10k']} scale={1.6} /><span><small>On board</small><b>10kΩ</b></span></div>
+                <div className="resistor-cell"><Resistor bands={BANDS['220']} scale={1.6} /><span><small>Required</small><b>220Ω</b></span></div>
+              </div>
+              <p className="card-text">Swap in the 220Ω resistor, then check again.</p>
+            </div>
+            <div className="card-foot">
+              <Button kind="primary" icon="check" disabled={answered || Boolean(state.pending)}
+                onClick={() => dispatch({ type: 'answer', key: failed.key, value: 'swapped' })}>I've swapped it</Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   switch (message.kind) {
     case 'you':
       return <div className="msg-you">{message.text}</div>;
@@ -22,6 +46,7 @@ function Message({ message, state, dispatch }) {
     case 'assistant':
       return (
         <div className="msg-assistant">
+          <AssistantAvatar />
           <div className="msg-body">
             <div className="msg-meta"><b>Lab assistant</b><time>{message.time}</time></div>
             <p><Rich text={message.text} /></p>
@@ -45,6 +70,8 @@ export function AssistantAvatar({ size = 28 }) {
 function Pending({ label }) {
   return (
     <div className="msg-assistant pending" role="status">
+      <AssistantAvatar />
+      <span className="typing"><i /><i /><i /></span>
       <span className="pending-label">{label}</span>
     </div>
   );
@@ -78,18 +105,18 @@ export function Chat({ state, dispatch }) {
       <div ref={thread} className="thread scroll" role="log" aria-label="Conversation" aria-live="polite">
         <div className={`thread-inner${state.scene === 'home' ? ' centered' : ''}`}>
           {!MOCK_MODE && !state.messages.length && <p className="empty-chat">Ask the assistant to get started with Lab 3.</p>}
-          {showOpening && <div className="msg-assistant"><div className="msg-body"><p>Connect a 220Ω resistor from row 1 to row 3. Tell me when it's in.</p></div></div>}
+          {showOpening && <div className="msg-assistant"><AssistantAvatar /><div className="msg-body"><div className="msg-meta"><b>Lab assistant</b></div><p>Connect a 220Ω resistor from row 1 to row 3. Tell me when it's in.</p></div></div>}
           {visibleMessages.map(m => <Message key={m.id} message={m} state={state} dispatch={dispatch} />)}
           {state.pending && <Pending label={state.pending.label} />}
         </div>
       </div>
-      {MOCK_MODE && <div className="mock-prompts">{['Read resistor bands', 'Where is row 3?'].map(prompt => <button key={prompt} type="button" className="chip" disabled={Boolean(state.pending)} onClick={() => send(prompt)}>{prompt}</button>)}</div>}
       <form className="composer" onSubmit={e => { e.preventDefault(); send(draft); }}>
+        {MOCK_MODE && <div className="chips">{['Read resistor bands', 'Where is row 3?'].map(prompt => <button key={prompt} type="button" className="chip" disabled={Boolean(state.pending)} onClick={() => send(prompt)}>{prompt}</button>)}</div>}
         <div className="composer-box">
           <label className="grow"><span className="sr-only">Message the lab assistant</span>
             <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ask about Lab 3…" />
           </label>
-          <button type="submit" className="send" aria-label="Send" disabled={!draft.trim() || Boolean(state.pending)}>Send</button>
+          <button type="submit" className="send" aria-label="Send" disabled={!draft.trim() || Boolean(state.pending)}><Icon name="arrow-up" size={16} stroke={2.2} /></button>
         </div>
       </form>
     </main>
