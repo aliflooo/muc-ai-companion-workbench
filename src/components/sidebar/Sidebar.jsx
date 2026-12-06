@@ -1,8 +1,16 @@
+import { useState } from 'react';
 import { MOCK_MODE } from '../../state/mode.js';
+import { chats } from '../../state/live.js';
 import { Rich } from '../../lib/text.jsx';
 
 export function Sidebar({ state, dispatch }) {
-  return MOCK_MODE ? <MockSteps state={state} /> : <ProjectSteps state={state} dispatch={dispatch} />;
+  if (MOCK_MODE) return <MockSteps state={state} />;
+  return (
+    <div className="side-col">
+      <ProjectSteps state={state} dispatch={dispatch} />
+      <ChatHistory state={state} dispatch={dispatch} />
+    </div>
+  );
 }
 
 /** The mock demo's fixed Lab 3 list. */
@@ -53,6 +61,43 @@ function ProjectSteps({ state, dispatch }) {
         <p className="simple-count">Ask in the chat to change the plan. The steps are fixed once you start.</p>
       </>}
       {building && <p className="simple-count">Self-reported completion.</p>}
+    </nav>
+  );
+}
+
+const chatTitle = chat => chat.project?.title ?? chat.messages.find(m => m.kind === 'you')?.text ?? 'New session';
+const chatNote = chat => (!chat.project ? 'No project yet' : chat.scene === 'build' ? `${chat.completed.length} of ${chat.project.steps.length} steps` : 'Draft plan');
+const chatDate = chat => new Date(chat.updated).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+/**
+ * The chats this browser has kept, the last one touched first. Clicking one opens it with
+ * its project, steps and ticks as they were. A session joins the list once something has
+ * been picked or said in it, and New session leaves it here.
+ */
+function ChatHistory({ state, dispatch }) {
+  const [asking, setAsking] = useState(null); // the chat whose deletion is waiting for a yes
+  const list = chats(state);
+  return (
+    <nav className="sidebar scroll history" aria-label="Chat history">
+      <h2 className="simple-heading">Chat history</h2>
+      {!list.length && <p className="simple-count">No chats yet. A session is kept here once you pick or describe a project.</p>}
+      <ul className="history-list">{list.map(chat => {
+        const current = chat.id === state.id;
+        return (
+          <li key={chat.id} className={current ? 'current' : ''}>
+            <button type="button" className="history-open" aria-current={current ? 'true' : undefined} title={current ? 'This chat is open' : 'Open this chat'} onClick={() => dispatch({ type: 'open-chat', id: chat.id })}>
+              <b>{chatTitle(chat)}</b>
+              <small>{chatNote(chat)} · {chatDate(chat)}</small>
+            </button>
+            {asking === chat.id
+              ? <span className="history-ask">Delete?
+                <button type="button" onClick={() => { setAsking(null); dispatch({ type: 'delete-chat', id: chat.id }); }}>Yes</button>
+                <button type="button" onClick={() => setAsking(null)}>No</button>
+              </span>
+              : <button type="button" className="history-delete" aria-label={`Delete the chat ${chatTitle(chat)}`} title="Delete this chat" onClick={() => setAsking(chat.id)}>×</button>}
+          </li>
+        );
+      })}</ul>
     </nav>
   );
 }

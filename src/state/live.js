@@ -11,10 +11,13 @@ import { BACKEND } from './mode.js';
 
 const GREETING = 'What circuit do you want to build? Pick one of the basic circuits below, or describe your own and we will plan it together.';
 
-/** A new session: no project, and the assistant asking which circuit it is to be. */
-export function initLive(time) {
+/**
+ * A new session: no project, and the assistant asking which circuit it is to be. `now` (ms)
+ * names it and dates it for the chat history; `sessions` are the other chats that are kept.
+ */
+export function initLive(time, now, sessions = []) {
   return {
-    scene: 'home', project: null, proposal: null, undo: null, pending: null, seq: 1, completed: [],
+    id: now, updated: now, scene: 'home', project: null, proposal: null, undo: null, pending: null, seq: 1, completed: [], sessions,
     messages: [{ id: 1, kind: 'assistant', time, text: GREETING, blocks: [] }],
   };
 }
@@ -204,11 +207,71 @@ export function suggestions(state) {
   };
 }
 
+// ---------------------------------------------------------------- chat history
+
+// Sessions are kept in this browser, so a chat can be opened again after New session or a
+// reload. The open session carries the others in `sessions`; all of them are written to
+// localStorage whenever anything changes.
+
+const STORE = 'workbench.chats.v1';
+const KEEP = 30;
+
+/** A session as the history keeps it: without the other chats, and without a question in flight. */
+function bare({ id, updated, scene, project, proposal, undo, messages, seq, completed }) {
+  return { id, updated, scene, project, proposal, undo, messages, seq, completed };
+}
+
+/** Whether the student has picked or said anything yet. A session with only the greeting is not kept. */
+const started = state => state.messages.some(m => m.kind === 'you');
+
+/** Every chat that is kept, the open one included once it has begun, the last one touched first. */
+export function chats(state) {
+  const kept = state.sessions ?? [];
+  const all = state.id && started(state) ? [bare(state), ...kept.filter(chat => chat.id !== state.id)] : kept;
+  return [...all].sort((a, b) => b.updated - a.updated).slice(0, KEEP);
+}
+
+export function saveChats(state) {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({ open: started(state) ? state.id : null, chats: chats(state) }));
+  } catch { /* storage full or switched off: the session goes on, only unsaved */ }
+}
+
+/** The session a page load starts in: the chat that was open when the page was left, or a new one. */
+export function restoreLive(time, now) {
+  let open = null;
+  let kept = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORE)) ?? {};
+    open = stored.open;
+    kept = (stored.chats ?? []).filter(chat => chat?.id && Array.isArray(chat.messages) && Array.isArray(chat.completed));
+  } catch { /* nothing kept, or not readable: start empty */ }
+  const chat = kept.find(c => c.id === open);
+  return chat ? { ...chat, pending: null, sessions: kept.filter(c => c !== chat) } : initLive(time, now, kept);
+}
+
 // ---------------------------------------------------------------- reducer
 
+/** The session after an action, dated by what was last said, planned or ticked in it. */
 export function liveReducer(state, action) {
+  const next = step(state, action);
+  return next === state || action.type === 'open-chat' || action.type === 'delete-chat' ? next : { ...next, updated: action.now ?? next.updated };
+}
+
+function step(state, action) {
   const t = action.time;
-  if (action.type === 'reset') return initLive(t);
+  // New session: the one that was open stays in the chat history
+  if (action.type === 'reset') return initLive(t, action.now, chats(state));
+  if (action.type === 'open-chat') {
+    const all = chats(state);
+    const chat = all.find(c => c.id === action.id);
+    if (!chat || chat.id === state.id) return state;
+    return { ...chat, pending: null, sessions: all.filter(c => c !== chat) };
+  }
+  if (action.type === 'delete-chat') {
+    const sessions = (state.sessions ?? []).filter(chat => chat.id !== action.id);
+    return action.id === state.id ? initLive(t, action.now, sessions) : { ...state, sessions };
+  }
   if (action.type === 'go' || action.type === 'preset') return state;
   if (state.pending && action.type !== 'chat-reply') return state;
 

@@ -1,5 +1,5 @@
 import { BACKEND, MOCK_MODE } from './state/mode.js';
-import { initLive, liveReducer, readingSent, withLiveReading } from './state/live.js';
+import { liveReducer, readingSent, restoreLive, saveChats, withLiveReading } from './state/live.js';
 import { useCallback, useEffect, useReducer } from 'react';
 import { reducer, initFromPreset } from './state/session.js';
 import { LAB3, LAB4, sketch, serialLog } from './data/lab.js';
@@ -78,8 +78,13 @@ function chatReducer(state, action) {
 }
 
 export default function App() {
-  const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : initLive(clock()));
-  const dispatch = useCallback(action => rawDispatch({ ...action, time: clock() }), []);
+  const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : restoreLive(clock(), Date.now()));
+  const dispatch = useCallback(action => rawDispatch({ ...action, time: clock(), now: Date.now() }), []);
+
+  // Outside the mock demo every session is kept in this browser, for the chat history
+  useEffect(() => {
+    if (!MOCK_MODE) saveChats(state);
+  }, [state]);
 
   useEffect(() => {
     const pending = state.pending;

@@ -129,7 +129,7 @@ or agree, its reply carries the whole changed plan with `project_action: "set_pl
 simply replaced. During the build the Lab steps move to the changed plan at once, the steps that
 kept their names, from the first one on, keep their ticks, and the plan's card has **Go back to
 the plan before**. A changed plan that arrives without `set_plan` is only an offer: its card asks
-whether to switch to it. **New session** goes back to no project.
+whether to switch to it. **New session** starts again with no project.
 
 The suggestions above the text box (`src/components/chat/Suggestions.jsx`, worked out by
 `suggestions` in `src/state/live.js`) follow the session, one click each. With no project they
@@ -138,6 +138,14 @@ During the build they act on the first unticked step: **Done** ticks it and show
 without asking the assistant (typing just "done" does the same), **Explain more** asks the
 assistant about that step, and **Debug** asks it in debug mode what could be wrong. An option
 that asks the assistant sends the same message typing it would.
+
+**Chat history**, under the Lab steps on the left, lists the sessions this browser has kept, the
+last one touched first. A session joins the list once something is picked or said in it. Clicking
+one opens it with its project, steps and ticks as they were; **New session** leaves the open one
+in the list; the × on a line deletes that chat after a yes. Reloading the page reopens the chat
+that was open. The sessions are in the browser's `localStorage` (`workbench.chats.v1`, at most 30,
+written by `saveChats` in `src/state/live.js`), so they are not shared between browsers or people,
+and two tabs open at once overwrite each other's list.
 
 A plan the assistant writes is not checked by anything, and the card says so. The prompt in
 `backend/main.py` tells it how a breadboard's holes are joined and to trace each plan before
@@ -155,7 +163,7 @@ returning it. The session's state is in `src/state/live.js`.
 
 ## Walking through the demo
 
-Mock mode opens directly into Lab 3, at the resistor troubleshooting example. Normal mode starts with no project and offers the ready-made ones (see "Projects" above). Other lab and scene selection options are disabled. Reset demo restores the Lab 3 example; New session clears the real conversation and its project.
+Mock mode opens directly into Lab 3, at the resistor troubleshooting example. Normal mode starts with no project and offers the ready-made ones (see "Projects" above). Other lab and scene selection options are disabled. Reset demo restores the Lab 3 example; New session starts a new conversation with no project, and the one before stays in the chat history.
 
 Things to try during a build: type *done* (or click the suggested reply), answer with the
 number keys, ask *"how do I read bands?"* or *"why 13 mA?"*, click **Show me on camera**,
@@ -200,4 +208,4 @@ camera and board services. The message and block shapes can stay the same.
 
 ## Mock mode and normal mode
 
-Copy `.env.example` to `.env` (or add the setting to your existing `.env` without overwriting backend secrets). Set `VITE_MOCK_MODE=true` for demo presets, or `false` for a fresh real session (default). Restart Vite after changing it. Mock mode retains the existing Claude chat integration and scripted demo controls. Normal mode ignores scene URL presets, starts with no chat and no project, sends messages to the `/api/assist` endpoint without simulated evidence, and takes its Lab steps from the project that is picked or planned (see "Projects"). Checkboxes are self-reported, not verified. `VITE_BACKEND_URL` points the page at a backend other than `http://localhost:8000`. Never prefix API keys with VITE_.
+Copy `.env.example` to `.env` (or add the setting to your existing `.env` without overwriting backend secrets). Set `VITE_MOCK_MODE=true` for demo presets, or `false` for a fresh real session (default). Restart Vite after changing it. Mock mode retains the existing Claude chat integration and scripted demo controls. Normal mode ignores scene URL presets, starts a new session with no project (or reopens the chat that was open before a reload), sends messages to the `/api/assist` endpoint without simulated evidence, and takes its Lab steps from the project that is picked or planned (see "Projects"). Checkboxes are self-reported, not verified. `VITE_BACKEND_URL` points the page at a backend other than `http://localhost:8000`. Never prefix API keys with VITE_.

@@ -180,3 +180,24 @@ code { color: var(--accent-text); }
 .simple-steps label small { display: block; margin-top: 5px; font-size: 12px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
 .simple-steps li.complete label > span { color: var(--text-2); }
 .start-build { align-self: flex-start; margin-top: 12px; }
+
+/* The left column outside the mock demo: the Lab steps and, under them, the chats this browser has kept. */
+.side-col { flex: 0 0 var(--sidebar-w); max-width: var(--sidebar-w); min-height: 0; max-height: 100%; align-self: flex-start; display: flex; flex-direction: column; gap: 10px; }
+.side-col > .sidebar { flex: 0 1 auto; max-width: none; max-height: none; align-self: stretch; }
+.side-col > .history { flex-shrink: 3; min-height: 132px; gap: 0; }
+.side-col .simple-progress { flex: none; }
+@media (max-width: 1000px) { .side-col { flex: none; max-width: none; max-height: none; align-self: stretch; } .side-col > .history { min-height: 0; } }
+.history-list { list-style: none; margin: 0 -8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.history-list li { display: flex; align-items: center; border: 1px solid transparent; border-radius: 4px; }
+.history-list li.current { background: var(--accent-soft); border-color: var(--border); }
+.history-list li:not(.current):hover { background: var(--hover); }
+.history-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 7px 8px; border: 0; background: none; text-align: left; }
+.history-open b { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-list li.current .history-open b { color: var(--accent-text); }
+.history-open small { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-delete { flex: none; width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 4px; background: none; color: var(--text-2); font-size: 15px; line-height: 1; opacity: 0; }
+.history-list li:hover .history-delete, .history-delete:focus-visible { opacity: 1; }
+.history-delete:hover { color: var(--err); }
+.history-ask { flex: none; display: flex; align-items: center; gap: 4px; margin-right: 6px; font-size: 12px; color: var(--text-2); }
+.history-ask button { height: 22px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font-size: 12px; }
+.history-ask button:first-of-type { color: var(--err); }
