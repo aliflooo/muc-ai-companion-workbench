@@ -78,7 +78,7 @@ function chatReducer(state, action) {
 }
 
 export default function App() {
-  const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : initLive());
+  const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : initLive(clock()));
   const dispatch = useCallback(action => rawDispatch({ ...action, time: clock() }), []);
 
   useEffect(() => {

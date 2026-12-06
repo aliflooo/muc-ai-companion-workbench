@@ -6,7 +6,7 @@ import { Status } from '../ui/Primitives.jsx';
 import { BANDS } from '../../data/lab.js';
 import { Resistor } from '../ui/Primitives.jsx';
 import { Block, RunLog } from './Blocks.jsx';
-import { ProjectChips, ProjectPicker } from './ProjectPicker.jsx';
+import { Suggestions } from './Suggestions.jsx';
 
 function Message({ message, state, dispatch }) {
   const failed = MOCK_MODE && message.blocks?.find(b => b.type === 'check' && b.variant === 'fail');
@@ -58,9 +58,6 @@ export function Chat({ state, dispatch }) {
   const lastUser = failureIndex >= 0 ? state.messages.slice(0, failureIndex).findLastIndex(m => m.kind === 'you') : -1;
   const visibleMessages = lastUser >= 0 ? state.messages.slice(lastUser).filter(m => m.kind === 'you' || m.kind === 'assistant') : state.messages;
   const showOpening = lastUser >= 0;
-  // Outside the mock demo a session starts with no project: the empty chat offers the ready-made ones
-  const choosing = !MOCK_MODE && !state.project;
-  const empty = !state.messages.length && !state.pending;
   const placeholder = MOCK_MODE ? 'Ask about Lab 3…' : state.project ? `Ask about ${state.project.title}…` : 'Describe what you want to build…';
 
   useEffect(() => {
@@ -80,15 +77,15 @@ export function Chat({ state, dispatch }) {
         <h1>Lab assistant</h1>
       </div>
       <div ref={thread} className="thread scroll" role="log" aria-label="Conversation" aria-live="polite">
-        <div className={`thread-inner${(MOCK_MODE ? state.scene === 'home' : choosing && empty) ? ' centered' : ''}`}>
-          {choosing && empty && <ProjectPicker dispatch={dispatch} disabled={Boolean(state.pending)} />}
+        <div className={`thread-inner${MOCK_MODE && state.scene === 'home' ? ' centered' : ''}`}>
           {showOpening && <div className="msg-assistant"><div className="msg-body"><p>Connect a 220Ω resistor from row 1 to row 3. Tell me when it's in.</p></div></div>}
           {visibleMessages.map(m => <Message key={m.id} message={m} state={state} dispatch={dispatch} />)}
           {state.pending && <Pending label={state.pending.label} />}
         </div>
       </div>
       {MOCK_MODE && <div className="mock-prompts">{['Read resistor bands', 'Where is row 3?'].map(prompt => <button key={prompt} type="button" className="chip" disabled={Boolean(state.pending)} onClick={() => send(prompt)}>{prompt}</button>)}</div>}
-      {choosing && !empty && <ProjectChips dispatch={dispatch} disabled={Boolean(state.pending)} />}
+      {/* Outside the mock demo, what the student most likely wants next: a circuit to start from, then options for the open step */}
+      {!MOCK_MODE && <Suggestions state={state} dispatch={dispatch} />}
       <form className="composer" onSubmit={e => { e.preventDefault(); send(draft); }}>
         <div className="composer-box">
           <label className="grow"><span className="sr-only">Message the lab assistant</span>

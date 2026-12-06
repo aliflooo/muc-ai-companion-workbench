@@ -110,10 +110,10 @@ question goes with an empty `vision`, as before. Mock mode sends no reading.
 
 ## Projects
 
-In normal mode a session starts with no project. The empty chat shows the ready-made ones as
-cards (`src/components/chat/ProjectPicker.jsx`): Blink an LED, Spin a fan, and Learn the basics.
-Their steps and parts are written out in `src/data/projects.js`, so picking one needs no
-assistant and gives the same plan every time. To plan something else, describe it in the chat:
+In normal mode a session starts with no project. The assistant asks which circuit to build, and
+the suggestions above the text box offer the ready-made ones: Blink an LED, Spin a fan, and Learn
+the basics. Their steps and parts are written out in `src/data/projects.js`, so picking one needs
+no assistant and gives the same plan every time. To plan something else, describe it in the chat:
 in plan mode `POST /api/assist` may return a `plan` (title, goal, steps with a title and a
 detail each, and parts with a kind and a quantity) beside its message, and the app shows it as a
 card and makes it the session's project.
@@ -130,6 +130,14 @@ simply replaced. During the build the Lab steps move to the changed plan at once
 kept their names, from the first one on, keep their ticks, and the plan's card has **Go back to
 the plan before**. A changed plan that arrives without `set_plan` is only an offer: its card asks
 whether to switch to it. **New session** goes back to no project.
+
+The suggestions above the text box (`src/components/chat/Suggestions.jsx`, worked out by
+`suggestions` in `src/state/live.js`) follow the session, one click each. With no project they
+are the ready-made circuits. With a draft: **Start building**, and two questions about the plan.
+During the build they act on the first unticked step: **Done** ticks it and shows the next step
+without asking the assistant (typing just "done" does the same), **Explain more** asks the
+assistant about that step, and **Debug** asks it in debug mode what could be wrong. An option
+that asks the assistant sends the same message typing it would.
 
 A plan the assistant writes is not checked by anything, and the card says so. The prompt in
 `backend/main.py` tells it how a breadboard's holes are joined and to trace each plan before

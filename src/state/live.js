@@ -9,8 +9,14 @@
 import { PRESETS } from '../data/projects.js';
 import { BACKEND } from './mode.js';
 
-export function initLive() {
-  return { scene: 'home', project: null, proposal: null, undo: null, messages: [], pending: null, seq: 0, completed: [] };
+const GREETING = 'What circuit do you want to build? Pick one of the basic circuits below, or describe your own and we will plan it together.';
+
+/** A new session: no project, and the assistant asking which circuit it is to be. */
+export function initLive(time) {
+  return {
+    scene: 'home', project: null, proposal: null, undo: null, pending: null, seq: 1, completed: [],
+    messages: [{ id: 1, kind: 'assistant', time, text: GREETING, blocks: [] }],
+  };
 }
 
 /** The number of the first step not ticked yet, or 0 when all are. */
@@ -42,13 +48,13 @@ function history(messages) {
 
 const PHASES = { home: 'choosing', plan: 'planning', build: 'building' };
 
-export function liveRequest(state, message) {
+export function liveRequest(state, message, debugging = false) {
   const { project, scene, completed } = state;
   const building = scene === 'build' && Boolean(project);
   return {
     message,
     project: project ? project.title : 'No project chosen yet',
-    mode: building ? 'guide' : 'plan',
+    mode: !building ? 'plan' : debugging ? 'debug' : 'guide',
     steps: project ? project.steps.map(step => `${step.title}: ${step.detail}`) : [],
     current_step: building ? firstOpenStep(project, completed) || null : null,
     completed_steps: building ? completed : [],
@@ -119,7 +125,7 @@ function answerProposal(state, answer) {
 /** From draft to build: the steps are fixed from here, and the first one is put to the student. */
 function startBuild(state, t) {
   const s = { ...state, scene: 'build', completed: [], undo: null };
-  return add(s, { kind: 'assistant', time: t, blocks: [], text: `${stepText(s.project, 1)} Tick each step in the list as you finish it, and ask me whenever something is unclear.` });
+  return add(s, { kind: 'assistant', time: t, blocks: [], text: `${stepText(s.project, 1)} Press **Done** below when a step is finished, or tick it in the list, and ask me whenever something is unclear.` });
 }
 
 /**
@@ -137,11 +143,72 @@ function switchPlan(state, project, t) {
   });
 }
 
+// ---------------------------------------------------------------- suggestions
+
+/** A typed message that only reports the open step finished. It is ticked like the Done option. */
+const DONE = /^(i'?m |i am |all )?(done|finished)[.!]*$/i;
+
+/** The open step `n` ticked from the chat, and the next one put to the student. Nothing is asked of the assistant. */
+function stepDone(state, n, said, t) {
+  const completed = [...state.completed, n];
+  const next = firstOpenStep(state.project, completed);
+  const s = add({ ...state, completed }, { kind: 'you', text: said });
+  return add(s, {
+    kind: 'assistant', time: t, blocks: [],
+    text: next
+      ? `Step ${n} is ticked. ${stepText(state.project, next)}`
+      : `Step ${n} is ticked, and that was the last one. If the circuit does not do what you expected, tell me what you see and we will debug it.`,
+  });
+}
+
+/**
+ * What the student most likely wants to do next, for the row of options above the text box:
+ * a basic circuit while none is chosen, then what goes with the draft, then what goes with
+ * the open step. Each option carries the action a click dispatches, so an option that asks
+ * the assistant something sends the same message typing it would.
+ */
+export function suggestions(state) {
+  const { project, scene, completed } = state;
+  const ask = (label, text, debugging = false) => ({ label, hint: `Sends: ${text}`, action: { type: 'say', text, debugging } });
+  if (!project) {
+    return { label: 'Basic circuits:', options: PRESETS.map(preset => ({ label: preset.title, hint: preset.blurb, action: { type: 'pick-project', id: preset.id } })) };
+  }
+  if (scene !== 'build') {
+    return {
+      label: 'Draft plan:',
+      options: [
+        { label: 'Start building', hint: 'Fixes the steps and shows the first one', action: { type: 'start-build' }, likely: true },
+        ask('What do the parts do?', 'What does each part in this plan do?'),
+        ask('How does it work?', 'How does this circuit work?'),
+      ],
+    };
+  }
+  const n = firstOpenStep(project, completed);
+  if (!n) {
+    return {
+      label: 'Every step is ticked:',
+      options: [
+        ask('What can I try next?', 'It works. What can I try next with this circuit?'),
+        ask('How does it work?', 'How does this circuit work?'),
+        ask('Debug', 'I finished every step and the circuit does not work. Help me debug it.', true),
+      ],
+    };
+  }
+  return {
+    label: `Step ${n}:`,
+    options: [
+      { label: 'Done', hint: `Ticks step ${n} (${project.steps[n - 1].title}) and shows the next one`, action: { type: 'step-done' }, likely: true },
+      ask('Explain more', `Explain step ${n} in more detail.`),
+      ask('Debug', `Something is not working at step ${n}. Help me debug it.`, true),
+    ],
+  };
+}
+
 // ---------------------------------------------------------------- reducer
 
 export function liveReducer(state, action) {
   const t = action.time;
-  if (action.type === 'reset') return initLive();
+  if (action.type === 'reset') return initLive(t);
   if (action.type === 'go' || action.type === 'preset') return state;
   if (state.pending && action.type !== 'chat-reply') return state;
 
@@ -184,12 +251,17 @@ export function liveReducer(state, action) {
     return { ...state, completed: state.completed.includes(action.index) ? state.completed.filter(n => n !== action.index) : [...state.completed, action.index] };
   }
 
+  // The open step reported finished, by the Done option or by typing just that
+  const open = state.scene === 'build' && state.project ? firstOpenStep(state.project, state.completed) : 0;
+  if (action.type === 'step-done') return open ? stepDone(state, open, `Done with step ${open}.`, t) : state;
+
   if (action.type === 'say') {
     const text = action.text.trim();
     if (!text) return state;
+    if (open && DONE.test(text)) return stepDone(state, open, text, t);
     // A reply that carries a whole plan takes the assistant far longer than a chat answer
     const label = state.scene === 'build' ? 'Asking the assistant…' : 'Asking the assistant… a plan can take up to a minute';
-    return { ...add(state, { kind: 'you', text }), pending: { on: 'ai', label, request: liveRequest(state, text) } };
+    return { ...add(state, { kind: 'you', text }), pending: { on: 'ai', label, request: liveRequest(state, text, Boolean(action.debugging)) } };
   }
 
   if (action.type === 'chat-reply' && state.pending && state.pending === action.pending) {

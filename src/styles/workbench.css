@@ -152,21 +152,13 @@ code { color: var(--accent-text); }
 .part-tags > span { padding: 3px 6px; border-radius: 5px; line-height: 1.2; background: var(--tag-green-bg); color: var(--tag-green-fg); }
 .part-tags.extra > span { background: var(--tag-gray-bg); color: var(--text-2); }
 
-/* Choosing a project: the ready-made ones as cards over the empty chat, and the plan each gives. */
-.project-picker { width: 100%; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; text-align: center; }
-.project-picker h2 { font-size: 20px; font-weight: 650; }
-.project-picker > p { max-width: 460px; margin: 0 auto 10px; color: var(--text-2); font-size: 13px; line-height: 1.5; text-wrap: pretty; }
-.project-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.project-card { display: flex; flex-direction: column; gap: 7px; padding: 14px; text-align: left; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); box-shadow: 0 16px 34px -14px rgba(0, 0, 0, 0.75), 0 2px 6px rgba(0, 0, 0, 0.3); animation: enter 0.22s ease-out both; transition: border-color 0.12s, transform 0.12s; }
-.project-card:nth-child(2) { animation-delay: 0.05s; }
-.project-card:nth-child(3) { animation-delay: 0.1s; }
-.project-card:not(:disabled):hover, .project-card:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
-.project-card:disabled { opacity: 0.5; }
-.project-card b { font-size: 15px; font-weight: 600; color: var(--accent-text); }
-.project-card > span { flex: 1; font-size: 13px; line-height: 1.45; color: var(--text); }
-.project-card small { font-size: 12px; line-height: 1.4; color: var(--text-2); }
-.project-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 0; font-size: 12px; color: var(--text-2); }
-.project-chips .chip { background: var(--bg); border: 1px solid var(--border); }
+/* Suggestions: what the student most likely wants next, as one-click options above the text box. */
+.suggestions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; max-width: 688px; margin: 0 auto; padding: 8px 12px; font-size: 12px; color: var(--text-2); }
+.suggestions .chip { background: var(--bg); border: 1px solid var(--border); }
+.suggestions .chip.likely { border-color: var(--accent); font-weight: 600; }
+.suggestions .chip:not(:disabled):hover { border-color: var(--accent); }
+
+/* The plan a project gives, as a card in the chat. */
 .plan-card { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--callout-gray); }
 .plan-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .plan-head strong { font-size: 15px; color: var(--accent-text); }
