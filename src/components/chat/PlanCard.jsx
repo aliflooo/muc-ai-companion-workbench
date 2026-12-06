@@ -2,8 +2,9 @@ import { Rich } from '../../lib/text.jsx';
 
 /**
  * A project's plan in the chat: what it makes, its steps and its parts. Under it, what can
- * be done with it. A drafted plan can be started; a changed plan proposed during the build
- * waits for a yes or a no, and until then the step list stays as it is.
+ * be done with it. A drafted plan can be started. A change of plan the student agreed to
+ * in the chat is already in the step list, and can be taken back. One the assistant put
+ * forward unasked waits for a yes or a no, and until then the step list stays as it is.
  */
 export function PlanCard({ block, state, dispatch, busy }) {
   const { plan } = block;
@@ -29,11 +30,12 @@ export function PlanCard({ block, state, dispatch, busy }) {
           <span>or tell me what to change</span>
         </>}
         {current && state.scene === 'build' && <span>This is the plan you are building.</span>}
+        {current && state.scene === 'build' && state.undo?.key === block.key && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => dispatch({ type: 'undo-plan' })}>Go back to the plan before</button>}
         {open && <>
           <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => dispatch({ type: 'answer-proposal', value: 'use' })}>Switch to this plan</button>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => dispatch({ type: 'answer-proposal', value: 'keep' })}>Keep the current plan</button>
         </>}
-        {!current && !open && <span>{block.proposal ? (block.answer === 'used' ? 'Replaced by a later plan.' : 'Not used. The step list was left as it was.') : 'Replaced by a later plan.'}</span>}
+        {!current && !open && <span>{{ kept: 'Not used. The step list was left as it was.', undone: 'Taken back. The step list follows the plan before this one.' }[block.answer] ?? 'Replaced by a later plan.'}</span>}
       </div>
     </div>
   );

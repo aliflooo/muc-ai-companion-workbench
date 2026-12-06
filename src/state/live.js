@@ -3,14 +3,14 @@
 // A session starts with no project (scene 'home'). Picking a preset, or planning one with
 // the assistant, gives a drafted project (scene 'plan'): the assistant may redraft it for
 // as long as the student keeps asking for changes. "Start building" fixes its steps (scene
-// 'build'). From then on the steps change only if the student accepts a changed plan that
-// the assistant proposes.
+// 'build'). From then on the steps change only on the student's word: a change they asked
+// for or agreed to in the chat (which can be taken back), or a proposed plan they accept.
 
 import { PRESETS } from '../data/projects.js';
 import { BACKEND } from './mode.js';
 
 export function initLive() {
-  return { scene: 'home', project: null, proposal: null, messages: [], pending: null, seq: 0, completed: [] };
+  return { scene: 'home', project: null, proposal: null, undo: null, messages: [], pending: null, seq: 0, completed: [] };
 }
 
 /** The number of the first step not ticked yet, or 0 when all are. */
@@ -109,12 +109,32 @@ function add(state, message) {
 const planBlock = (project, proposal = false) => ({ type: 'plan', key: `plan-${project.id}`, plan: project, proposal, answer: null });
 const stepText = (project, n) => `Step ${n}: **${project.steps[n - 1].title}**. ${project.steps[n - 1].detail}`;
 
+/** The messages with the plan card `key` marked as answered. */
+const answered = (messages, key, answer) => messages.map(m => (m.blocks?.some(b => b.key === key) ? { ...m, blocks: m.blocks.map(b => (b.key === key ? { ...b, answer } : b)) } : m));
+
 function answerProposal(state, answer) {
-  const key = state.proposal;
-  return {
-    ...state, proposal: null,
-    messages: state.messages.map(m => (m.blocks?.some(b => b.key === key) ? { ...m, blocks: m.blocks.map(b => (b.key === key ? { ...b, answer } : b)) } : m)),
-  };
+  return { ...state, proposal: null, messages: answered(state.messages, state.proposal, answer) };
+}
+
+/** From draft to build: the steps are fixed from here, and the first one is put to the student. */
+function startBuild(state, t) {
+  const s = { ...state, scene: 'build', completed: [], undo: null };
+  return add(s, { kind: 'assistant', time: t, blocks: [], text: `${stepText(s.project, 1)} Tick each step in the list as you finish it, and ask me whenever something is unclear.` });
+}
+
+/**
+ * The build moved to a changed plan. Steps still called what they were, from the first one
+ * on, keep their ticks. What the build was following is kept, so the change can be taken back.
+ */
+function switchPlan(state, project, t) {
+  const changed = project.steps.findIndex((step, i) => step.title !== state.project.steps[i]?.title);
+  const kept = state.completed.filter(n => n <= (changed < 0 ? project.steps.length : changed));
+  const s = { ...state, project, completed: kept, undo: { project: state.project, completed: state.completed, key: `plan-${project.id}` } };
+  const next = firstOpenStep(project, kept);
+  return add(s, {
+    kind: 'assistant', time: t, blocks: [],
+    text: `The step list now follows the new plan${kept.length ? `, and ${kept.length} finished step${kept.length === 1 ? ' is' : 's are'} still ticked` : ''}. ${next ? stepText(project, next) : 'Every step is ticked.'}`,
+  });
 }
 
 // ---------------------------------------------------------------- reducer
@@ -132,32 +152,31 @@ export function liveReducer(state, action) {
     let s = add(state, { kind: 'you', text: preset.title });
     s = add(s, {
       kind: 'assistant', time: t, blocks: [planBlock(project)],
-      text: `Here is the plan for **${project.title}**. Check that you have the parts. Ask me to change anything, or press **Start building** when you are ready.`,
+      text: `Here is the plan for **${project.title}**. Look through the steps and check that you have the parts. Do you want anything changed, or are you ready to start building? Tell me, or press **Start building**.`,
     });
     return { ...s, scene: 'plan', project, completed: [] };
   }
 
   if (action.type === 'start-build') {
     if (state.scene !== 'plan' || !state.project) return state;
-    const s = { ...state, scene: 'build', completed: [] };
-    return add(s, { kind: 'assistant', time: t, blocks: [], text: `${stepText(s.project, 1)} Tick each step in the list as you finish it, and ask me whenever something is unclear.` });
+    return startBuild(state, t);
   }
 
-  // A changed plan the assistant proposed during the build: taken only on the student's word
+  // A changed plan the assistant put forward unasked during the build: taken only on a yes
   if (action.type === 'answer-proposal') {
     const block = state.messages.flatMap(m => m.blocks ?? []).find(b => b.key === state.proposal);
     if (state.scene !== 'build' || !block) return state;
     if (action.value !== 'use') return answerProposal(state, 'kept');
-    const project = block.plan;
-    // Steps still called what they were, from the first one on, keep their ticks
-    const unchanged = project.steps.findIndex((step, i) => step.title !== state.project.steps[i]?.title);
-    const kept = state.completed.filter(n => n <= (unchanged < 0 ? project.steps.length : unchanged));
-    const s = { ...answerProposal(state, 'used'), project, completed: kept };
-    const next = firstOpenStep(project, kept);
-    return add(s, {
-      kind: 'assistant', time: t, blocks: [],
-      text: `The step list now follows the new plan${kept.length ? `, and ${kept.length} finished step${kept.length === 1 ? ' is' : 's are'} still ticked` : ''}. ${next ? stepText(project, next) : 'Every step is ticked.'}`,
-    });
+    return switchPlan(answerProposal(state, 'used'), block.plan, t);
+  }
+
+  // The last change of plan taken back: the steps and ticks as they were before it
+  if (action.type === 'undo-plan') {
+    if (state.scene !== 'build' || !state.undo) return state;
+    const { project, completed, key } = state.undo;
+    const s = { ...state, project, completed, undo: null, messages: answered(state.messages, key, 'undone') };
+    const next = firstOpenStep(project, completed);
+    return add(s, { kind: 'assistant', time: t, blocks: [], text: `The step list is back to the plan before that change. ${next ? stepText(project, next) : 'Every step is ticked.'}` });
   }
 
   if (action.type === 'toggle-step') {
@@ -177,19 +196,29 @@ export function liveReducer(state, action) {
     const { data, error } = action;
     const blocks = data ? [...data.checklist, data.next_action, ...data.warnings].filter(Boolean).map(text => ({ type: 'note', text })) : [];
     let s = { ...state, pending: null };
+    const reply = { kind: 'assistant', time: t, text: error ?? data.message, error: Boolean(error), blocks, seen: error ? undefined : action.seen };
+    // A backend from before plans existed sends no project_action at all, and cannot change a plan
+    if (data && data.project_action === undefined) blocks.push({ type: 'note', text: 'The backend is running older code than this page and cannot change the project. Restart it to plan in the chat.' });
     // The reply may carry a whole plan: a first one, or a changed one. One that says what the
     // project already says changes nothing.
     const planned = data?.plan ? projectFrom(data.plan, state.seq + 1, 'assistant') : null;
     if (planned && !(state.project && sameProject(planned, state.project))) {
-      if (state.scene === 'build') {
-        s = { ...answerProposal(s, 'kept'), proposal: `plan-${planned.id}` };
-        blocks.unshift(planBlock(planned, true));
-      } else {
-        s = { ...s, scene: 'plan', project: planned, completed: [] };
+      if (state.scene !== 'build') {
         blocks.unshift(planBlock(planned));
+        return add({ ...s, scene: 'plan', project: planned, completed: [] }, reply);
       }
+      s = answerProposal(s, 'kept'); // an older proposal still open is passed over
+      if (data.project_action === 'set_plan') {
+        // The student asked for this change, or agreed to it: the step list follows at once
+        blocks.unshift(planBlock(planned));
+        return switchPlan(add(s, reply), planned, t);
+      }
+      blocks.unshift(planBlock(planned, true));
+      return add({ ...s, proposal: `plan-${planned.id}` }, reply);
     }
-    return add(s, { kind: 'assistant', time: t, text: error ?? data.message, error: Boolean(error), blocks, seen: error ? undefined : action.seen });
+    // The student said in the chat that they are ready to build the drafted plan
+    if (data?.project_action === 'start_build' && state.scene === 'plan' && state.project) return startBuild(add(s, reply), t);
+    return add(s, reply);
   }
   return state;
 }

@@ -118,11 +118,18 @@ in plan mode `POST /api/assist` may return a `plan` (title, goal, steps with a t
 detail each, and parts with a kind and a quantity) beside its message, and the app shows it as a
 card and makes it the session's project.
 
-A project is a draft until **Start building** is pressed: asking for a change gets a whole new
-plan, which replaces the draft. Once the build is started the Lab steps are fixed and ticked off
-by hand. If the assistant returns a changed plan during the build, the card asks whether to
-switch to it, and the step list changes only on a yes. Steps that kept their names, from the
-first one on, keep their ticks. **New session** goes back to no project.
+A project is a draft until the build is started, by pressing **Start building** or by saying so
+in the chat: the assistant asks whether the student is ready at the points where that makes
+sense, and `project_action: "start_build"` in its reply starts the build. Once started, the Lab
+steps are fixed and ticked off by hand.
+
+A project changes only on the student's say-so. When they wonder about a change ("can we use two
+LEDs?"), the assistant says what it would be and asks whether to make it. When they tell it to,
+or agree, its reply carries the whole changed plan with `project_action: "set_plan"`. A draft is
+simply replaced. During the build the Lab steps move to the changed plan at once, the steps that
+kept their names, from the first one on, keep their ticks, and the plan's card has **Go back to
+the plan before**. A changed plan that arrives without `set_plan` is only an offer: its card asks
+whether to switch to it. **New session** goes back to no project.
 
 A plan the assistant writes is not checked by anything, and the card says so. The prompt in
 `backend/main.py` tells it how a breadboard's holes are joined and to trace each plan before

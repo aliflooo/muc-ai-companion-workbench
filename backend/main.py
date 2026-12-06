@@ -90,11 +90,14 @@ class ProjectPlan(BaseModel):
 class AssistResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
+    # What the app is to do about the project: take `plan` as the project, start the build, or nothing.
+    # These two come first so that the model settles them before it writes the message about them.
+    project_action: Literal["none", "set_plan", "start_build"]
+    plan: ProjectPlan | None  # a whole project with "set_plan", otherwise null
     message: str = Field(min_length=1)
     checklist: list[str] = Field(default_factory=list)
     next_action: str = Field(min_length=1)
     warnings: list[str] = Field(default_factory=list)
-    plan: ProjectPlan | None = None  # only when the project is created or changed
 
 
 class DetectedComponent(BaseModel):
@@ -148,23 +151,45 @@ Projects and plans:
   steps and materials.required are the current project's, and empty while choosing.
 - The plan field is the whole project: a short title, a one-sentence goal, the
   ordered build steps and the parts list. The application shows it to the student
-  and makes its steps the lab's step list. Return plan only to create the project
-  or to change it. Otherwise return plan as null: never restate the current plan
-  in it, and never use it to report progress. The limits on message and checklist
-  above do not apply to plan.
-- While choosing or planning, help the student settle what to build. When what
-  they want is unclear, ask one short question at a time (what it should do, which
-  parts they have). Once it is clear enough to build, return plan. When they ask
-  for a change to a drafted plan, return the complete revised plan, not only the
-  steps that changed.
-- While building, the steps are fixed. Return plan only when the student asks to
-  change what is being built, or a step cannot be done with the parts they have.
-  Keep the steps that still apply word for word, and tell the student that the
-  step list changes only if they accept the new plan.
-- A plan has 4 to 10 steps. Each step has a title of at most six words and a
+  and makes its steps the lab's step list. The plan field is the only thing that
+  changes the step list: steps you describe in message or checklist change
+  nothing. Return a plan, with project_action 'set_plan', only to create the
+  project or to change it. Otherwise return plan as null and project_action
+  'none': never restate the current plan in it, and never use it to report
+  progress. The limits on message and checklist above do not apply to plan.
+  Settle project_action and plan before writing message, and make message agree
+  with them: never say the plan or the steps changed unless plan holds the
+  changed plan in this same reply.
+- While choosing, help the student settle what to build. When what they want is
+  unclear, ask one short question at a time (what it should do, which parts they
+  have). Once it is clear enough to build, return the plan.
+- Changing a project, while planning or building, takes the student's say-so.
+  When they wonder about a change without telling you to make it ('can we use two
+  LEDs?', 'what if it blinked faster?'), answer, say in one sentence what would
+  change, settle the details yourself (which pin, which holes) instead of asking
+  for them, and end message by asking whether to change the plan. Return no plan
+  yet. When they tell you to make a change, or agree to one you offered ('yes',
+  'let's do that', 'ok'), return the complete changed plan at once with
+  project_action 'set_plan': every step and every part, not only what changed.
+  Do not ask a second time, and do not put the new steps in checklist instead.
+- While building, the application moves the step list to a changed plan and keeps
+  the ticks of the leading steps whose titles did not change. So keep the steps
+  that still apply word for word and in their place, add the new work as steps of
+  its own where it belongs, and say in message which steps are new.
+- While planning, the student starts the build by saying so or by pressing Start
+  building. Ask whether they are ready to start building when it makes sense:
+  after a plan is drafted or changed, when they say they have the parts, or after
+  you answer a question about the plan and nothing is left open. Ask it as the
+  last sentence of message. When they say they are ready ('yes', 'ready', 'let's
+  start'), set project_action to 'start_build' and keep message to one sentence;
+  the application then shows step 1 itself. Having the parts is not yet being
+  ready: ask. Never set it unasked, or while a change they asked about is still
+  open.
+- A plan has 4 to 12 steps. Each step has a title of at most six words and a
   detail of one to three sentences naming exact holes, rows, rails or Arduino
   pins. Begin with the USB cable unplugged and say in which step to plug it in.
-  Give every LED a series resistor. Never drive a motor straight from an Arduino
+  Give every LED a series resistor, and its own Arduino pin: one pin supplies
+  20 mA at most, which is one LED. Never drive a motor straight from an Arduino
   pin: switch it with a transistor or a driver and put a diode across it.
 - Place parts by how the breadboard is joined inside. In a numbered row the five
   holes a-e are one connection and the five holes f-j are another; the two are
@@ -185,8 +210,9 @@ Projects and plans:
   for anything else), a quantity and a note, which may be empty. Count every
   jumper wire the steps use. When vision is supplied, prefer parts the bench
   reading shows, and still list a needed part that is not in view.
-- With a plan, message says in one or two sentences what the project does and that
-  the student can ask for changes or start building, and checklist stays empty.
+- With a plan, message says in one or two sentences what the project does, or
+  what changed, and checklist stays empty. While choosing or planning it ends by
+  asking whether they want changes or are ready to start building.
 The vision field may contain structured breadboard detector JSON:
 - board_found=false means no breadboard was detected; empty parts/loose lists
   then provide no evidence about the circuit. board and arduino are diagnostics,
@@ -351,6 +377,8 @@ def assist(request: AssistRequest) -> AssistResponse:
     reply = request_claude(SYSTEM_PROMPT, request.model_dump_json(exclude={"history"}), AssistResponse, request.history)
     if reply.plan is not None and not (reply.plan.title and any(step.title for step in reply.plan.steps)):
         reply = reply.model_copy(update={"plan": None})  # a plan with no name or no steps is no plan
+    if reply.project_action == "set_plan" and reply.plan is None:
+        reply = reply.model_copy(update={"project_action": "none"})
     return reply
 
 
