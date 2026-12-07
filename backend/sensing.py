@@ -40,6 +40,10 @@ LINE_TIMEOUT = 15.0     # seconds to wait for one line of a reply: a scan stops 
 SWING_OVER = 5.0        # seconds of voltages kept, to tell a steady strip from a switching one
 SCAN_GOOD_FOR = 5.0     # a question to the assistant rescans when the last scan is older than this
 LEAK_FLOOR_UA = 1.0     # a one-way trickle below this is not reported: the empty board shows 0.4 uA from strip 8R to the + rail
+# The same two test points of the empty board now and then time as a capacitor of 1.0 nF
+# (1 scan in 15). Up to this much between them is the board's own wiring, not a part.
+STRAY_PAIR = frozenset(("8R", "P+"))
+STRAY_BELOW_NF = 2.0
 NO_SUPPLY_BELOW_MV = 1000   # with the power on, a rail below this has no supply behind it
 
 # USB ids worth asking whether they are the sensing breadboard: an Arduino Mega 2560, and the
@@ -116,8 +120,14 @@ def _named(part: dict[str, Any]) -> dict[str, Any]:
 
 
 def _real_parts(scan: dict[str, Any]) -> list[dict[str, Any]]:
-    """The scan's parts without the faint leakage the board shows with nothing plugged in."""
-    return [part for part in scan["parts"] if not (part["type"] == "leak" and part.get("ua", 0.0) < LEAK_FLOOR_UA)]
+    """The scan's parts without what the board shows with nothing plugged in: a faint leakage,
+    and a trace of capacitance between one strip and the + rail."""
+    def own(part):
+        if part["type"] == "leak":
+            return part.get("ua", 0.0) < LEAK_FLOOR_UA
+        return (part["type"] == "capacitor" and frozenset((part["a"], part["b"])) == STRAY_PAIR
+                and part.get("nf", 0.0) < STRAY_BELOW_NF)
+    return [part for part in scan["parts"] if not own(part)]
 
 
 def _sbb():
