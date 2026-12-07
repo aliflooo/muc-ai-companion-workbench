@@ -59,18 +59,25 @@ NO_SUPPLY_BELOW_MV = 1000   # with the power on, a rail below this has no supply
 MEGA_IDS = {(0x2341, 0x0042), (0x2341, 0x0010), (0x2A03, 0x0042), (0x2A03, 0x0010),
             (0x1A86, 0x7523), (0x1A86, 0x5523), (0x10C4, 0xEA60), (0x0403, 0x6001)}
 
-# The firmware names a strip by a number and its side of the centre gap: 3L and 3R are the two
-# halves of one row. It counts from the other end than the board's printing does: its strip 1
-# is under the board's row 8 and its strip 8 under row 1 (seen on the board, 2026-12-07).
-# L is taken to be holes a-e and R holes f-j, the camera's names for them. That was written
-# without the board at hand: if 3L turns out to be f-j, swap the two here.
-STRIPS = 8
+# The firmware names a strip by a number and its side of the centre gap: 3L and 3R. L is holes
+# a-e and R holes f-j, the camera's names for them. Which printed row each strip is under is
+# a matter of how this stand is wired, so it is a table, found on the board on 2026-12-07 with
+# parts in known holes. The numbers run against the board's printing (strip 1 is under row 8),
+# and on the a-e side two pairs of neighbours are crossed in the stand's wiring: strips 6 and 7
+# (rows 2 and 3) and strips 4 and 5 (rows 4 and 5). If the stand is rewired, change it here.
 SIDES = {"L": "a-e", "R": "f-j"}
+ROW_UNDER = {
+    "L": {1: 8, 2: 7, 3: 6, 4: 4, 5: 5, 6: 2, 7: 3, 8: 1},
+    "R": {1: 8, 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1},
+}
+# The two strips of each printed row, a-e first: {1: ['8L', '8R'], ...}
+STRIPS_OF_ROW = {row: [f"{next(n for n, r in ROW_UNDER[side].items() if r == row)}{side}" for side in "LR"]
+                 for row in range(1, 9)}
 
 
-def board_row(strip: int) -> int:
-    """The row printed on the breadboard that the firmware's strip number is under."""
-    return STRIPS + 1 - strip
+def board_row(test_point: str) -> int:
+    """The row printed on the breadboard that one of the firmware's strips ('3L') is under."""
+    return ROW_UNDER[test_point[-1]][int(test_point[:-1])]
 
 REFUSALS = {
     "rail_short": "Power stays off: the + and - rails are shorted together. Look for a wire or part joining them.",
@@ -91,7 +98,7 @@ def net(test_point: str) -> str:
     """A test point in the camera's words: 3L is 'row 6 a-e', P+ is '+ rail'."""
     if test_point in ("P+", "P-"):
         return f"{test_point[1]} rail"
-    return f"row {board_row(int(test_point[:-1]))} {SIDES[test_point[-1]]}"
+    return f"row {board_row(test_point)} {SIDES[test_point[-1]]}"
 
 
 def _ohms(value: float) -> str:
@@ -403,8 +410,8 @@ class Board:
                 tone, message = "good", "Power off: safe to change parts"
             rows = None
             if live and volts and "strips" in volts:
-                rows = {str(board_row(strip)): [round(volts["strips"][f"{strip}{side}"] / 1000, 2) for side in "LR"]
-                        for strip in range(STRIPS, 0, -1)}
+                rows = {str(row): [round(volts["strips"][point] / 1000, 2) for point in points]
+                        for row, points in STRIPS_OF_ROW.items()}
             card: dict[str, Any] = {
                 "connected": True, "simulated": self._simulated, "tone": tone, "message": message,
                 "power": "on" if live else "off", "tripped": bool(status.get("trip")),

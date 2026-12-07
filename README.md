@@ -141,10 +141,13 @@ to the camera's reading. The reply's header says so. `SYSTEM_PROMPT` tells the a
 the readings establish: a resistor's value and an LED's direction with the power off, and
 voltages and current with it on.
 
-The firmware names a strip by number and side, such as `3L`, counting from the other end
-than the board's printing: its strip 1 is under row 8 and its strip 8 under row 1. The backend
-calls a strip by the camera's name for the same holes, so `3L` is `row 6 a-e`, taking L as a-e
-and R as f-j (`board_row` and `SIDES` in `backend/sensing.py`). The ready-made projects
+The firmware names a strip by number and side, such as `3L`. The backend calls a strip by the
+camera's name for the same holes, so `3L` is `row 6 a-e`, with L as a-e and R as f-j. Which
+printed row a strip is under depends on how the stand is wired, so it is a table (`ROW_UNDER`
+in `backend/sensing.py`), found by walking a wire from the + rail along all sixteen row
+halves. The numbers run against the board's printing (strip 1 is under row 8), and on the a-e
+side the stand's wiring crosses two pairs of neighbours: rows 2 and 3, and rows 4 and 5. If the
+stand is rewired, the table is the one place to change. The ready-made projects
 (`src/data/projects.js`) sit in rows 1 to 8, and the assistant is told to plan inside them.
 
 `SENSING_PORT=simulated` swaps in `sensing/standin.py`, which answers the firmware's commands
