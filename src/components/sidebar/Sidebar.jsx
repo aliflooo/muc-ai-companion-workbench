@@ -38,7 +38,7 @@ function Progress({ done, of }) {
 /**
  * The steps of the session's project. There are none until a project is picked or planned
  * in the chat. While the plan is a draft they are only listed; once the build is started
- * they are fixed, and each is ticked off by hand.
+ * they are fixed, and each is ticked by the assistant once the bench shows it done, or by hand.
  */
 function ProjectSteps({ state, dispatch }) {
   const { project, scene, completed } = state;
@@ -60,7 +60,7 @@ function ProjectSteps({ state, dispatch }) {
         <button type="button" className="btn btn-primary btn-sm start-build" disabled={Boolean(state.pending)} onClick={() => dispatch({ type: 'start-build' })}>Start building</button>
         <p className="simple-count">Ask in the chat to change the plan. The steps are fixed once you start.</p>
       </>}
-      {building && <p className="simple-count">Self-reported completion.</p>}
+      {building && <p className="simple-count">The assistant ticks a step when the camera and the board agree with it. You can tick one yourself here.</p>}
     </nav>
   );
 }

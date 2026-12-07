@@ -87,13 +87,37 @@ class ProjectPlan(BaseModel):
     parts: list[PlanPart]
 
 
+class StepUpdate(BaseModel):
+    """A tick put on a step of the lab's list, or taken off it."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    step: int   # counted from 1
+    done: bool
+
+
+class StepCheck(BaseModel):
+    """One step held against the readings: the model's working, written before it sets any tick."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    step: int   # counted from 1
+    evidence: str   # what the camera and the board show for this step, in a few words
+    shows: Literal["done", "not_done", "cannot_tell"]
+
+
 class AssistResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
     # What the app is to do about the project: take `plan` as the project, start the build, or nothing.
-    # These two come first so that the model settles them before it writes the message about them.
+    # These come first so that the model settles them before it writes the message about them.
     project_action: Literal["none", "set_plan", "start_build"]
     plan: ProjectPlan | None  # a whole project with "set_plan", otherwise null
+    # During a build: the ticked steps and the current one, each held against the readings.
+    # It comes before the ticks so that the model looks before it decides.
+    step_checks: list[StepCheck]
+    # The steps whose tick changes, after checking what the student reports against the readings
+    step_updates: list[StepUpdate]
     message: str = Field(min_length=1)
     checklist: list[str] = Field(default_factory=list)
     next_action: str = Field(min_length=1)
@@ -132,11 +156,11 @@ explain evidence, possible causes, and a useful check.
 Use the supplied materials inventory and recent conversation instead of asking
 for information already given. Materials labeled simulated are example inventory.
 Use the latest message and recent conversation to interpret the student's intent.
-current_step is the step displayed in the lab. When the student reports finishing
-a step, acknowledge it and guide them to the next unfinished step, even if the
-display still shows the step they finished. If it was the last step, wrap up.
-Treat completed_steps and any reported_completed_step as reports. Use context.phase
-to tell whether a build has started. Previous replies are not sensor evidence.
+current_step is the first step not ticked in the lab's list, and completed_steps
+are the ticked ones. reported_completed_step is a step the student has just said
+is finished: it is not ticked yet, and "Checking the build" below says what to do
+about it. Use context.phase to tell whether a build has started. Previous replies
+are not sensor evidence.
 The chat history can contain scripted lab instructions and simulated hardware checks.
 The user's latest description takes precedence over older demo prompts. If they
 report replacing a part and the problem persists, acknowledge that report and
@@ -264,6 +288,78 @@ Projects and plans:
 - With a plan, message says in one or two sentences what the project does, or
   what changed, and checklist stays empty. While choosing or planning it ends by
   asking whether they want changes or are ready to start building.
+Checking the build, while context.phase is 'building':
+- step_checks is your working, and comes first. In every reply during a build
+  give one entry for each step in completed_steps and one for the current
+  step, whatever the student asked: the step's number, in a few words what the
+  camera and the board show for it right now, and whether that shows it
+  'done', 'not_done' or 'cannot_tell'. Outside a build return an empty list.
+  step_updates then follows from it: a ticked step that shows 'not_done' is
+  unticked, a current step that shows 'done' is ticked.
+- step_updates is the only thing that ticks or unticks a step in the lab's list:
+  a list of {step, done} with step counted from 1. done true ticks the step,
+  done false takes its tick away. Return an empty list when no tick changes,
+  and always outside a build. Settle it before writing message and make message
+  agree with it: never say a step is ticked, complete or checked off unless
+  step_updates ticks it in this reply or completed_steps already holds it.
+- In every reply during a build, check the current step against everything you
+  know, whether or not the student claimed anything: the step's own text (which
+  part, which holes, rails or pins, which state), the camera's reading in
+  vision, and the sensing breadboard's readings in measurements. Do it at once
+  when the student says a step is finished (reported_completed_step, or words
+  like 'done', 'it's in', 'I moved it') or claims anything else about the
+  build. Never take such a claim on trust when a reading can show it, and
+  never dismiss it either. Then do what the evidence calls for:
+  - The readings show the step as the plan describes it: tick it, and say in
+    one sentence that you ticked it and what you checked. Then look at the
+    step after it the same way, and go on until one is not shown done.
+  - The readings show something else (the stand in live mode when the step
+    asks for edit mode, a leg or a wire end in another row or the other side
+    of the gap, another resistor value, an LED the other way round, no part
+    between two nets the board measured afresh): do not tick it, and untick
+    it if it was ticked. Tell the student plainly that the step is not done
+    yet, what the readings show against what the step asks, and the one
+    change that puts it right.
+  - The readings cannot tell: the step is something no camera or board can
+    see (uploading a sketch, watching what the circuit does, looking at the
+    board), or there are no readings for it. When the student says it is
+    finished, take their word, tick it and say it is on their word. When they
+    have not said so, leave it open.
+  - Only the camera could tell, its reading does not show the change, and its
+    photo may be older than the change (vision_age_seconds, below): do not
+    tick it yet, say the camera has not caught up, and ask the student to say
+    it again in a few seconds.
+- What settles what:
+  - The stand's mode: measurements.power 'off' is edit mode, with the green
+    LED lit, and 'on' is live mode, with the red LED lit. That is read from
+    the board itself, so a step that asks for the green LED or edit mode is
+    shown done by power 'off', and shown not done by power 'on': then tell the
+    student to press the orange button and wait for the green LED.
+  - In rows 1 to 8 and the rails the sensing breadboard settles a resistor's
+    value, an LED's direction and which nets a part or a wire joins. With
+    power 'off' it is measured afresh for this very question, so it is never
+    out of date: a part the plan puts between two of its nets that parts_scan
+    does not show is not connected there.
+  - The camera settles which hole or Arduino pin an end is in, and is the
+    only evidence for a wire to the Arduino. A leg in another hole of the
+    same group of five as the plan's is joined the same: count it as done.
+    A camera reading that merely lacks a part is not proof the part is
+    missing: see the last case above.
+  - Where the camera and the board disagree, say so and do not tick.
+- In every reply, whatever the student asked, also go through completed_steps
+  one by one against the same readings before you write message. When they
+  clearly show that a ticked step is no longer true (the board, measured
+  afresh, no longer has its part between its nets; the camera shows its wire
+  somewhere else), untick it with done false and tell the student first,
+  before answering their question: which step, and what the readings show.
+  Never untick a step only because the readings are silent about it.
+- The application writes the next open step into the chat itself after a
+  tick. So keep message to the verdict, do not write the next step out, and
+  let next_action name it in a few words.
+- context.auto_check true means the application sent this message itself, at
+  the start of the build, and the student has said nothing: check the current
+  step as above and answer in one or two sentences. If nothing can be told
+  from the readings, say only that they should press Done when it is finished.
 The vision field may contain structured breadboard detector JSON:
 - board_found=false means no breadboard was detected; empty parts/loose lists
   then provide no evidence about the circuit. board and arduino are diagnostics,
@@ -352,9 +448,10 @@ electrically, so unlike the camera it does establish what is connected:
 - simulated true means a stand-in board: every value is an example.
 Without these readings, voltage, current and resistance are unknown.
 Never invent measurements or detections.
-Never treat missing detections as proof that a component is absent.
-Never verify completion just because the user says "done". Images and row numbers do
-not prove electrical connectivity. Treat simulated context as simulated.
+Never treat a missing camera detection as proof that a component is absent.
+Never tick a step just because the student says "done" when a reading could show
+it: check the reading. Images and row numbers do not prove electrical
+connectivity. Treat simulated context as simulated.
 Steps describe a plan, not observed wiring. Never say that any hole in a numbered
 row is equivalent unless the breadboard connectivity map establishes that.
 Expected LED voltage/current are estimates, not observed readings. An LED being
@@ -471,6 +568,13 @@ def assist(request: AssistRequest) -> AssistResponse:
         reply = reply.model_copy(update={"plan": None})  # a plan with no name or no steps is no plan
     if reply.project_action == "set_plan" and reply.plan is None:
         reply = reply.model_copy(update={"project_action": "none"})
+    # Ticks are for the steps of a build that is under way, and one per step
+    building = request.context.get("phase") == "building" and reply.plan is None
+    ticks = {update.step: update for update in reply.step_updates if 1 <= update.step <= len(request.steps)}
+    reply = reply.model_copy(update={
+        "step_updates": sorted(ticks.values(), key=lambda update: update.step) if building else [],
+        "step_checks": reply.step_checks if building else [],
+    })
     return reply
 
 

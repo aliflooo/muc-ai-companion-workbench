@@ -5,6 +5,11 @@
 // as long as the student keeps asking for changes. "Start building" fixes its steps (scene
 // 'build'). From then on the steps change only on the student's word: a change they asked
 // for or agreed to in the chat (which can be taken back), or a proposed plan they accept.
+//
+// Steps are ticked by the assistant. When the build starts, and whenever the student says a
+// step is done or asks anything else, the question goes out with what the camera and the
+// sensing breadboard read, and the reply says which ticks to set or take away
+// (`step_updates`). The student can still tick a step by hand in the step list.
 
 import { PRESETS } from '../data/projects.js';
 import { BACKEND } from './mode.js';
@@ -51,11 +56,16 @@ function history(messages) {
 
 const PHASES = { home: 'choosing', plan: 'planning', build: 'building' };
 
-export function liveRequest(state, message, debugging = false) {
+/**
+ * The question as the backend takes it. `reported` is the step the student has just called
+ * finished, for the assistant to check; `auto` marks a check the app asks for by itself.
+ */
+export function liveRequest(state, message, debugging = false, { reported = null, auto = false } = {}) {
   const { project, scene, completed } = state;
   const building = scene === 'build' && Boolean(project);
   return {
     message,
+    ...(building && reported ? { reported_completed_step: reported } : {}),
     project: project ? project.title : 'No project chosen yet',
     mode: !building ? 'plan' : debugging ? 'debug' : 'guide',
     steps: project ? project.steps.map(step => `${step.title}: ${step.detail}`) : [],
@@ -63,7 +73,7 @@ export function liveRequest(state, message, debugging = false) {
     completed_steps: building ? completed : [],
     materials: project ? { required: project.parts.map(({ name, kind, need, note }) => ({ name, kind, quantity: need, note })) } : {},
     vision: {}, measurements: {},
-    context: { phase: PHASES[scene], project_goal: project?.goal, simulated: false, camera_available: false, sensing_available: false },
+    context: { phase: PHASES[scene], project_goal: project?.goal, simulated: false, camera_available: false, sensing_available: false, ...(auto ? { auto_check: true } : {}) },
     history: history(state.messages),
   };
 }
@@ -136,10 +146,17 @@ function answerProposal(state, answer) {
   return { ...state, proposal: null, messages: answered(state.messages, state.proposal, answer) };
 }
 
-/** From draft to build: the steps are fixed from here, and the first one is put to the student. */
+/** The assistant asked to check the open step `n` against what the bench reads. */
+const checking = (state, n, message, options) => ({ on: 'ai', label: `Checking step ${n} against the bench…`, request: liveRequest(state, message, false, options) });
+
+/**
+ * From draft to build: the steps are fixed from here, and the first one is put to the
+ * student. The assistant is asked at once whether the bench already shows it done.
+ */
 function startBuild(state, t) {
-  const s = { ...state, scene: 'build', completed: [], undo: null };
-  return add(s, { kind: 'assistant', time: t, blocks: [], text: `${stepText(s.project, 1)} Press **Done** below when a step is finished, or tick it in the list, and ask me whenever something is unclear.` });
+  let s = { ...state, scene: 'build', completed: [], undo: null };
+  s = add(s, { kind: 'assistant', time: t, blocks: [], text: `${stepText(s.project, 1)} Press **Done** below when a step is finished and I will check it against the camera and the board’s readings. Ask me whenever something is unclear.` });
+  return { ...s, pending: checking(s, 1, 'The build has just started. Check the current step against your readings.', { auto: true }) };
 }
 
 /**
@@ -162,18 +179,30 @@ function switchPlan(state, project, t) {
 /** A typed message that only reports the open step finished. It is ticked like the Done option. */
 const DONE = /^(i'?m |i am |all )?(done|finished)[.!]*$/i;
 
-/** The open step `n` ticked from the chat, and the next one put to the student. Nothing is asked of the assistant. */
-function stepDone(state, n, said, t) {
-  const completed = [...state.completed, n];
-  const next = firstOpenStep(state.project, completed);
-  const s = add({ ...state, completed }, { kind: 'you', text: said });
-  return add(s, {
-    kind: 'assistant', time: t, blocks: [],
-    text: next
-      ? `Step ${n} is ticked. ${stepText(state.project, next)}`
-      : `Step ${n} is ticked, and that was the last one. If the circuit does not do what you expected, tell me what you see and we will debug it.`,
-  });
+/** The open step `n` reported finished: the assistant is asked to check it before it is ticked. */
+function stepDone(state, n, said) {
+  return { ...add(state, { kind: 'you', text: said }), pending: checking(state, n, said, { reported: n }) };
 }
+
+/**
+ * The ticks after the assistant's verdict, and which steps it ticked and unticked. A backend
+ * from before it gave verdicts sends none: a step the student reported is then ticked on
+ * their word, as it used to be.
+ */
+function ticksAfter(state, data, reported) {
+  const updates = data.step_updates ?? (reported ? [{ step: reported, done: true }] : []);
+  let completed = state.completed;
+  const on = [];
+  const off = [];
+  for (const { step, done } of updates) {
+    if (!state.project.steps[step - 1]) continue;
+    if (done && !completed.includes(step)) { completed = [...completed, step]; on.push(step); }
+    if (!done && completed.includes(step)) { completed = completed.filter(n => n !== step); off.push(step); }
+  }
+  return { completed, on, off };
+}
+
+const stepsAre = steps => (steps.length === 1 ? `Step ${steps[0]} is` : `Steps ${steps.slice(0, -1).join(', ')} and ${steps.at(-1)} are`);
 
 /**
  * What the student most likely wants to do next, for the row of options above the text box:
@@ -211,7 +240,7 @@ export function suggestions(state) {
   return {
     label: `Step ${n}:`,
     options: [
-      { label: 'Done', hint: `Ticks step ${n} (${project.steps[n - 1].title}) and shows the next one`, action: { type: 'step-done' }, likely: true },
+      { label: 'Done', hint: `Has the assistant check step ${n} (${project.steps[n - 1].title}) against the bench and tick it`, action: { type: 'step-done' }, likely: true },
       ask('Explain more', `Explain step ${n} in more detail.`),
       ask('Debug', `Something is not working at step ${n}. Help me debug it.`, true),
     ],
@@ -327,12 +356,12 @@ function step(state, action) {
 
   // The open step reported finished, by the Done option or by typing just that
   const open = state.scene === 'build' && state.project ? firstOpenStep(state.project, state.completed) : 0;
-  if (action.type === 'step-done') return open ? stepDone(state, open, `Done with step ${open}.`, t) : state;
+  if (action.type === 'step-done') return open ? stepDone(state, open, `Done with step ${open}.`) : state;
 
   if (action.type === 'say') {
     const text = action.text.trim();
     if (!text) return state;
-    if (open && DONE.test(text)) return stepDone(state, open, text, t);
+    if (open && DONE.test(text)) return stepDone(state, open, text);
     // A reply that carries a whole plan takes the assistant far longer than a chat answer
     const label = state.scene === 'build' ? 'Asking the assistant…' : 'Asking the assistant… a plan can take up to a minute';
     return { ...add(state, { kind: 'you', text }), pending: { on: 'ai', label, request: liveRequest(state, text, Boolean(action.debugging)) } };
@@ -340,7 +369,11 @@ function step(state, action) {
 
   if (action.type === 'chat-reply' && state.pending && state.pending === action.pending) {
     const { data, error } = action;
+    const asked = state.pending.request;
+    // A check the app asked for by itself that could not be made is passed over in silence
+    if (error && asked.context.auto_check) return { ...state, pending: null };
     const blocks = data ? [...data.checklist, data.next_action, ...data.warnings].filter(Boolean).map(text => ({ type: 'note', text })) : [];
+    if (error && asked.reported_completed_step) blocks.push({ type: 'note', text: 'The step was not checked. You can tick it yourself in the step list.' });
     let s = { ...state, pending: null };
     const reply = { kind: 'assistant', time: t, text: error ?? data.message, error: Boolean(error), blocks, seen: error ? undefined : action.seen };
     // A backend from before plans existed sends no project_action at all, and cannot change a plan
@@ -364,6 +397,21 @@ function step(state, action) {
     }
     // The student said in the chat that they are ready to build the drafted plan
     if (data?.project_action === 'start_build' && state.scene === 'plan' && state.project) return startBuild(add(s, reply), t);
+    // During the build the reply carries the assistant's verdict on the steps: ticks set and
+    // taken away. The step that is open after it is put to the student again.
+    if (data && s.scene === 'build' && s.project) {
+      const { completed, on, off } = ticksAfter(s, data, asked.reported_completed_step);
+      if (on.length || off.length) {
+        const next = firstOpenStep(s.project, completed);
+        const changes = [on.length ? `${stepsAre(on)} ticked.` : '', off.length ? `${stepsAre(off)} unticked.` : ''].filter(Boolean).join(' ');
+        return add(add({ ...s, completed }, reply), {
+          kind: 'assistant', time: t, blocks: [],
+          text: next
+            ? `${changes} ${stepText(s.project, next)}`
+            : `${changes} That was the last step. If the circuit does not do what you expected, tell me what you see and we will debug it.`,
+        });
+      }
+    }
     return add(s, reply);
   }
   return state;
