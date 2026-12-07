@@ -140,14 +140,18 @@ LED_LYING_ALONE = 0.03          # share of that band covered by anything: 0.003.
                                 # make a wide spot of the same size, have wire leading off it: 0.04 to 0.21
 BUTTON_DESK_MM = 30.0           # the desk's own lightness is averaged over a square this wide round each spot
 BUTTON_LIGHTER = 30.0           # how much lighter than the desk a push button's metal top is, at least: 55 to 65 (250 against 190)
+BUTTON_LIGHTER_ON_STAND = 15.0  # the same on a white stand, over the bare stand thereabouts: 27 to 31 in the middle of its top, as light as a photo goes (244 to 251 of 255). The top holds together from 8 to 22; the stand's own grain reaches 7
+BUTTON_STAND_BARE = 0.9         # share of the stand's own lightness over which a spot of it counts as bare (not a part, not a shadow)
+BUTTON_STAND_KNOWN = 0.2        # share of the square round a spot that has to be bare stand for its lightness there to be known
 BUTTON_SIDES_MM = (4.8, 8.0)    # shorter side at least and longer at most of that bright square: a 6 mm button, measured 6.2
 BUTTON_SQUARE = 1.3             # its longer side over its shorter, at most
 BUTTON_FILLS = 0.65             # share of the rectangle round it that it fills: 0.76, the rivets take its corners off
+BUTTON_SPECK_MM = 0.75          # bright things narrower than this are dropped first: a part's bare leg (0.5) or the glint along a wire. The ring of metal round the plunger is 1.0 wide at its thinnest and has to stay
 BUTTON_RIVET_MM = 2.0           # gaps in the bright top up to this wide are closed (the rivets at its corners are 1 mm)
 BUTTON_PLUNGER_MM = 2.4       # width of the spot in its middle where the plunger is looked for (the plunger is 3.5 mm)
 BUTTON_PLUNGER_DARKER = 40.0    # how much darker than the desk the plunger is, at least: 75 to 110
 BUTTON_CLEAR_MM = 3.0           # nothing this near the breadboard, the Arduino or a wide object is a button
-BUTTON_OBJECT_MM2 = 45          # a wide object smaller than this may be the button's own plunger (33 measured; a loose LED is 55 or more)
+BUTTON_OBJECT_MM2 = 90          # a wide object smaller than this may be the button itself: its plunger alone (29 to 34), or all of it where its top counts as coloured (67 and 68). A loose LED (76 to 83) is looked at too; a potentiometer is 180 or more
 RESISTOR_LOOSE_MM = 12.0      # a resistor loose on the desk shows as its body alone (6 mm): its bare legs are not picked out
 POT_LYING_AREA_MM2 = (160, 330)  # a trimmer potentiometer on its side: 186 to 243. Connector housings: 112 at most
 # A dull wire on the board that is neither coloured nor black enough to count (a dark green jumper in a bright photo)
@@ -576,6 +580,7 @@ def segment(scene_img, valid, grid, camera):
         "on_holes": on_holes,
         "wood": wood,
         "stand": None if stand is None else stand[0],
+        "stand_white": None if stand is None else stand[1],  # the stand's own colour (Lab)
         # What the stand's own fittings cover, on the board and beside it
         "fittings": fittings,
         # Broad black things on the stand, clear of the board, as they are (not grown)
@@ -2312,7 +2317,7 @@ def _desk_things(scene_img, objects, sheath, parts, stand_black=None):
     return things
 
 
-def _desk_buttons(scene_img, valid, keep_out):
+def _desk_buttons(scene_img, valid, keep_out, stand=None):
     """Push buttons (6 mm tactile switches) lying face up on the desk.
 
     A button's top is a small bright square of metal, about the desk's own colour but far
@@ -2320,14 +2325,28 @@ def _desk_buttons(scene_img, valid, keep_out):
     patch much lighter than the desk round it, with the dark plunger in its middle.
     `keep_out` marks the breadboard, the Arduino and the wide objects, which have white of
     their own. Returns the buttons as parts with no pins.
+
+    `stand` is the white stand the bench is on, if there is one (see _stand). On it the top is
+    only a little lighter than what it lies on, and as light as the photo goes, so "far
+    lighter" cannot hold: at that bar the square came out as a broken ring and was dropped
+    on seven photos of eight (layout 17). There it is judged against the bare stand round
+    it, leaving out the parts and shadows on it and the desk beside it, with a lower bar.
     """
     h, w = valid.shape
     light = cv2.cvtColor(cv2.GaussianBlur(scene_img, (0, 0), 0.04 * P), cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
     desk = ((valid > 0) & (keep_out == 0)).astype(np.float32)
     k = int(BUTTON_DESK_MM * MM) | 1
     around = cv2.blur(light * desk, (k, k)) / np.maximum(cv2.blur(desk, (k, k)), 1e-3)  # the desk's lightness thereabouts
-    white = ((light - around >= BUTTON_LIGHTER) & (desk > 0)).astype(np.uint8)
-    k = int(1.0 * MM) | 1  # wider than a part's bare leg or the glint along a wire
+    white = (light - around >= BUTTON_LIGHTER) & (desk > 0)
+    if stand is not None:
+        top, stand_white = stand
+        bare = ((top > 0) & (desk > 0) & (light > BUTTON_STAND_BARE * float(stand_white[0]))).astype(np.float32)
+        known = cv2.blur(bare, (k, k))
+        stand_light = cv2.blur(light * bare, (k, k)) / np.maximum(known, 1e-3)
+        on_stand = (top > 0) & (known > BUTTON_STAND_KNOWN)
+        white = np.where(on_stand, (light - stand_light >= BUTTON_LIGHTER_ON_STAND) & (desk > 0), white)
+    white = white.astype(np.uint8)
+    k = int(BUTTON_SPECK_MM * MM) | 1
     white = cv2.morphologyEx(white, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
     # The four dark rivets at the corners cut the bright top into its four sides: join them up
     k = int(BUTTON_RIVET_MM * MM) | 1
@@ -2728,7 +2747,9 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     # White of their own: the breadboard (a little past its face, where its sides show), the
     # Arduino's printing, and whatever wide objects there are
     # A button's own dark plunger is just wide enough to be cut out as a wide object, and that
-    # would hide the button (layout 15, second photo), so objects that small are looked at
+    # would hide the button (layout 15, second photo), so objects that small are looked at.
+    # Beside a white stand the whole button is one: there the wood comes out more strongly
+    # coloured in the photo, and the metal top counts as unlike it (layout 18).
     count, labels, stats, _ = cv2.connectedComponentsWithStats((objects > 0).astype(np.uint8), connectivity=8)
     small = [i for i in range(1, count) if stats[i, cv2.CC_STAT_AREA] < BUTTON_OBJECT_MM2 * MM ** 2]
     sizeable = ((objects > 0) & ~np.isin(labels, small)).astype(np.uint8)
@@ -2736,7 +2757,8 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     keep_out = cv2.dilate(sizeable, np.ones((k, k), np.uint8)) | uno_zone
     m = int(BUTTON_CLEAR_MM * MM)
     keep_out[max(0, fy0 - m):fy1 + m, max(0, fx0 - m):fx1 + m] = 1
-    things += _desk_buttons(scene_img, valid, keep_out)
+    stand = None if masks["stand"] is None else (masks["stand"], masks["stand_white"])
+    things += _desk_buttons(scene_img, valid, keep_out, stand)
     return parts + pots + things, masks, objects
 
 
