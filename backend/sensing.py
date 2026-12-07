@@ -39,6 +39,8 @@ PROBE_TIMEOUT = 3.0     # seconds to wait for a port to say it is the sensing br
 LINE_TIMEOUT = 15.0     # seconds to wait for one line of a reply: a scan stops to time large capacitors
 SWING_OVER = 5.0        # seconds of voltages kept, to tell a steady strip from a switching one
 SCAN_GOOD_FOR = 5.0     # a question to the assistant rescans when the last scan is older than this
+LEAK_FLOOR_UA = 1.0     # a one-way trickle below this is not reported: the empty board shows 0.4 uA from row 8 to the + rail
+NO_SUPPLY_BELOW_MV = 1000   # with the power on, a rail below this has no supply behind it
 
 # USB ids worth asking whether they are the sensing breadboard: an Arduino Mega 2560, and the
 # serial chips its copies use. Asking resets whatever is on the port, so nothing else is tried.
@@ -105,6 +107,11 @@ def _named(part: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _real_parts(scan: dict[str, Any]) -> list[dict[str, Any]]:
+    """The scan's parts without the faint leakage the board shows with nothing plugged in."""
+    return [part for part in scan["parts"] if not (part["type"] == "leak" and part.get("ua", 0.0) < LEAK_FLOOR_UA)]
+
+
 def _sbb():
     """sensing/host/sbb.py, the board's own Python client."""
     if str(HOST_DIR) not in sys.path:
@@ -144,17 +151,25 @@ def _open() -> tuple[Any, bool]:
         problems = []
         for name in ports:
             try:
-                rig = sbb.Rig(name, timeout=PROBE_TIMEOUT)
+                rig = sbb.Rig(name, timeout=LINE_TIMEOUT)
             except (OSError, ValueError) as exc:
                 busy = "denied" in str(exc).lower() or "busy" in str(exc).lower()
                 problems.append(f"{name} is in use by another program. Close the Arduino Serial Monitor." if busy else f"{name} could not be opened: {exc}")
                 continue
+            # The port's timeout is left as it was opened: changing it on Windows sets the port
+            # up afresh, which resets the Mega. So the wait for the ID is counted here instead.
+            identity: dict[str, Any] = {}
             try:
-                identity = rig.cmd("ID")[0]
-            except (OSError, ValueError, TimeoutError) as exc:
+                rig.ser.write(b"ID\n")
+                give_up = time.monotonic() + PROBE_TIMEOUT
+                while time.monotonic() < give_up and "id" not in identity:
+                    if rig.ser.in_waiting:
+                        identity = rig._line() or {}
+                    else:
+                        time.sleep(0.05)
+            except (OSError, ValueError) as exc:
                 identity = {"error": str(exc)}
             if identity.get("id") == "sensing-breadboard":
-                rig.ser.timeout = LINE_TIMEOUT
                 return rig, False
             rig.ser.close()
             problems.append(f"{name} did not answer as the sensing breadboard. Upload sensing/sensing_breadboard_mux to the Mega.")
@@ -177,6 +192,7 @@ class Board:
         self._status: dict[str, Any] | None = None
         self._volts: dict[str, Any] | None = None
         self._read_at = 0.0               # when the status and voltages were read
+        self._zero_ma = 0.0               # what the current sensor reads with the rails cut: its own offset
         self._recent: deque[tuple[float, dict[str, float]]] = deque()   # (when, the strips' millivolts)
         self._scan: dict[str, Any] | None = None
         self._scan_at = 0.0
@@ -252,6 +268,8 @@ class Board:
             if self._status and self._status["mode"] == "live" and status["mode"] == "edit" and self._scan:
                 self._scan["stale"] = True   # the power went off: parts may be about to change
             self._status, self._volts, self._read_at = status, volts, now
+            if status["mode"] == "edit" and status.get("ina") and not status.get("trip"):
+                self._zero_ma = status["ma"] if not self._zero_ma else 0.8 * self._zero_ma + 0.2 * status["ma"]
             if volts and "strips" in volts:
                 self._recent.append((now, volts["strips"]))
             else:
@@ -307,6 +325,10 @@ class Board:
             self._drop(f"The sensing breadboard stopped answering ({exc}). Looking for it again.")
             raise Unavailable(self._problem) from exc
 
+    def _current(self, status: dict[str, Any]) -> float:
+        """The rails' current in milliamps, less what the sensor reads with the rails cut."""
+        return max(0.0, status["ma"] - self._zero_ma)
+
     # ------------------------------------------------------------ what the app is told
     def status(self) -> dict[str, Any]:
         """What the readings card shows. Asking keeps the board being read."""
@@ -321,9 +343,12 @@ class Board:
             live = status["mode"] == "live"
             sensor = bool(status.get("ina"))
             rail = status["rail_mv"] / 1000 if sensor and live else None
-            current = max(0.0, status["ma"]) if sensor and live else None
+            current = self._current(status) if sensor and live else None
             if status.get("trip"):
                 tone, message = "bad", f"Power off: the circuit drew more than {status['limit_ma']} mA and the board cut the power"
+            elif live and sensor and status["rail_mv"] < NO_SUPPLY_BELOW_MV:
+                tone, message = "busy", (f"Power on, but the rails read {rail:.2f} V: no supply is reaching them. "
+                                         "Check that the Arduino is plugged in and its 5 V wire is in place.")
             elif live:
                 tone, message = "live", "Power on" if sensor else "Power on. The current sensor is not answering."
             else:
@@ -343,7 +368,7 @@ class Board:
                 wires = [" to ".join(net(point) for point in group) for group in scan["nets"]]
                 card["parts"] = {
                     "age_seconds": round(now - self._scan_at),
-                    "lines": [describe(part) for part in scan["parts"]] + [f"Wire: {wire}" for wire in wires],
+                    "lines": [describe(part) for part in _real_parts(scan)] + [f"Wire: {wire}" for wire in wires],
                     "rail_short": bool(scan["rail_short"]),
                     "not_measured": [net(point) for point in scan["skipped"]],
                 }
@@ -388,7 +413,7 @@ class Board:
             if notes:
                 out["notes"] = notes
             if live and sensor:
-                out["rail_mv"], out["current_ma"] = status["rail_mv"], max(0.0, status["ma"])
+                out["rail_mv"], out["current_ma"] = status["rail_mv"], round(self._current(status), 1)
             if live and self._recent:
                 latest = self._recent[-1][1]
                 out["strips_mv"] = {
@@ -401,7 +426,7 @@ class Board:
                 summary = _sbb().for_llm(scan)
                 out["parts_scan"] = {
                     "taken_with_power": "off", "age_seconds": round(now - self._scan_at),
-                    "measured_parts": [_named(part) for part in summary["measured_parts"]],
+                    "measured_parts": [_named(part) for part in _real_parts(scan)],
                     "joined_by_wire": [[net(point) for point in group] for group in summary["jumpered_strips"]],
                     "rail_short": summary["rail_short"],
                     "not_measured_driven_from_outside": [net(point) for point in summary["strips_driven_externally"]],
