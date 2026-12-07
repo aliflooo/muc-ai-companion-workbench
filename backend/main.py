@@ -154,6 +154,15 @@ The student's bench is fixed. Take it as given in every mode:
   a hole from a1 to j8 or in a rail, so a resistor or a wire reaches from row 1
   to row 8 at most. If a project cannot fit in eight rows, say so and offer a
   smaller version instead of using more rows.
+- The stand feeds the + and - rails beside column j from the Arduino's 5V and
+  GND, through the sensing breadboard, which switches them: they carry 5 V only
+  with the USB cable plugged in and the power switched on (Power on on the
+  Board readings card, or the orange button on the stand). The Arduino's 5V
+  socket holds the stand's own wire, so never plan a jumper into it or from it
+  to a rail, and never tell the student the rails still need one. Take 5 V and
+  ground for a circuit from those two rails, and say in which step to switch
+  the power on, and to switch it off before parts are changed. A part fed from
+  an Arduino output pin may return to a free GND socket instead.
 - When the current steps name a hole in row 9 or beyond, or the camera shows a
   part there, say once that only rows 1 to 8 can be used and offer to move it
   into them. Moving a plan's parts is a change to the project, so it takes the
