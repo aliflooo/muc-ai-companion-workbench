@@ -53,6 +53,12 @@ OWN_LEAK_UA = 1.0
 # 2026-12-07). No part does that, so a strip with weak readings to this many others is
 # reported as wired to the outside and its weak readings are dropped.
 OUTSIDE_AT = 4
+# From a rail into a strip the firmware reads the current where the strip is pulled low, so
+# whatever the outside feeds into the strip is counted too: a pin that is not driving gave
+# about 100 uA there with the whole supply across the pair (seen on the board, 2026-12-07),
+# which would be named a diode from the rail. A diode or an LED drops less than this share of
+# the supply, so on a strip wired to the outside such a one-way reading is dropped.
+OUTSIDE_NO_DIODE_ABOVE = 0.8
 # The same two test points of the empty board now and then time as a capacitor of 1.0 nF
 # (1 scan in 15). Up to this much between them is the board's own wiring, not a part.
 STRAY_PAIR = frozenset(("8R", "P+"))
@@ -187,16 +193,20 @@ def _wired_outside(lines: list[dict[str, Any]]) -> set[str]:
         outside.add(worst)
 
 
-def _without_outside(line: dict[str, Any], outside: set[str]) -> dict[str, Any]:
+def _without_outside(line: dict[str, Any], outside: set[str], vcc_mv: float) -> dict[str, Any]:
     """One line of the scan with what a strip wired to the outside adds to it taken out: every
-    weak-range current and a trace of capacitance. What the strong range measured stays, so
-    the parts on such a strip are still named."""
+    weak-range current, a trace of capacitance, and what it feeds back when a rail is measured
+    into it. What the strong range measured through a part stays, so the parts on such a
+    strip are still named."""
     if not _is_pair(line) or not {line["a"], line["b"]} & outside:
         return line
     line = dict(line)
     for way in ("f", "r"):
         if line[way].get("g") == "h":
             line[way] = {**line[way], "i": 0.0}
+    strong = [way for way in ("f", "r") if line[way].get("g") == "l" and line[way].get("i", 0.0) >= _sbb().LO_MIN_UA]
+    if line["b"].startswith("P") and strong == ["r"] and line["r"].get("v", 0.0) > OUTSIDE_NO_DIODE_ABOVE * vcc_mv:
+        line["r"] = {**line["r"], "i": 0.0}
     if line.get("c_nf", 0) < STRAY_BELOW_NF:
         line.pop("c_nf", None)
     return line
@@ -229,7 +239,8 @@ def _scan(rig: Any) -> dict[str, Any]:
     raw = rig.cmd("SCAN", multi=True)
     lines = [_without_own_leakage(line) for line in raw]
     outside = _wired_outside(lines)
-    scan = _sbb().parse_scan([_without_outside(line, outside) for line in lines])
+    vcc_mv = next((line["vcc_mv"] for line in raw if line.get("vcc_mv")), 5000.0)
+    scan = _sbb().parse_scan([_without_outside(line, outside, vcc_mv) for line in lines])
     scan["outside"], scan["raw"] = _outside_groups(outside, scan), raw
     return scan
 
