@@ -97,14 +97,15 @@ async function latest(path, signal) {
  * reading that shows it: one whose photo was taken after the question was asked, or after
  * the last movement on the bench. That is no wait when nothing has moved, and ten to twenty
  * seconds when something just has. If none comes in half a minute the last reading goes
- * anyway, marked as not current, with its age. The board is asked after that: with the
- * power off it measures its parts afresh, which takes a few seconds.
+ * anyway, marked as not current, with its age. The board is asked meanwhile: with the
+ * power off it measures its parts afresh for the question, which takes a few seconds.
  */
 export async function withLiveReading(request, signal, onCameraWait = () => {}) {
   onCameraWait(true);
-  const camera = await latest('/api/vision/live/reading?current=true', signal);
-  onCameraWait(false);
-  const board = await latest('/api/sensing/reading', signal);
+  const [camera, board] = await Promise.all([
+    latest('/api/vision/live/reading?current=true', signal).finally(() => onCameraWait(false)),
+    latest('/api/sensing/reading', signal),
+  ]);
   let sent = request;
   if (camera) sent = { ...sent, vision: camera.vision, context: { ...sent.context, camera_available: true, vision_age_seconds: Math.round(camera.age_seconds), vision_current: camera.current === true } };
   if (board) sent = { ...sent, measurements: board.measurements, context: { ...sent.context, sensing_available: true } };
