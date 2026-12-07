@@ -100,10 +100,10 @@ BLIND_FROM = 12
 BLIND = {
     "l": ("Every row reads as held low from outside, so nothing in rows 1 to 8 can be measured. A jumper from a row "
           "straight to one of the Arduino's GND pins does this, because it goes around the stand's switch. "
-          "Put that end in a - rail instead."),
+          "Take the jumper's end out of the Arduino's GND pin and put that end in a - rail. Its other end stays in its row."),
     "h": ("Every row reads as held high from outside, so nothing in rows 1 to 8 can be measured. A jumper from a row "
           "straight to one of the Arduino's power pins does this, because it goes around the stand's switch. "
-          "Put that end in a + rail instead."),
+          "Take the jumper's end out of the Arduino's pin and put that end in a + rail. Its other end stays in its row."),
 }
 
 

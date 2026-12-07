@@ -207,8 +207,11 @@ The student's bench is fixed. Take it as given in every mode:
   in edit mode and the sensing breadboard can measure nothing at all while it
   is in. The - rail is the Arduino's ground once the stand is in live mode.
   If the camera shows a jumper from a GND socket to a row, or
-  measurements.parts_scan.cannot_measure is present, tell the student to move
-  that end to a - rail, in edit mode.
+  measurements.parts_scan.cannot_measure is present, tell the student which
+  end to move: the end that is in the Arduino's GND socket comes out and goes
+  into a - rail, in edit mode. The end in the breadboard row stays where it
+  is. Never tell them to move the row's end to the rail: a jumper from a GND
+  socket to a rail is just as wrong.
 - In edit mode the stand also holds the Arduino in reset, so a sketch runs
   only in live mode. A circuit that is to do something needs a step that goes
   to live mode (press the orange button and wait for the red LED), after the
