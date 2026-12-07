@@ -1,3 +1,5 @@
+import { DEMO } from '../../state/mode.js';
+
 /** What the Parts card shows in the mock demo: the first prototype's own text for the wrong-resistor example. */
 export function mockParts(state) {
   const verified = state.build?.statuses?.[5] === 'done';
@@ -58,7 +60,8 @@ export function liveParts(vision, project) {
     else needed.set(part.kind, { label: needed.has(part.kind) ? LABELS[part.kind] : part.name, need: (needed.get(part.kind)?.need ?? 0) + part.need });
   }
   const lines = [...needed].map(([kind, part]) => ({ ...part, have: have.get(kind) ?? 0 }));
-  const short = vision ? lines.filter(part => part.have < part.need) : [];
+  // In the demo a part the camera does not see is not called out: the need / have list still counts it
+  const short = vision && !DEMO ? lines.filter(part => part.have < part.need) : [];
   return {
     meta,
     heading: short.length ? 'Needs attention' : null,

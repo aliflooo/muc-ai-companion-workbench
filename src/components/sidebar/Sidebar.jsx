@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MOCK_MODE } from '../../state/mode.js';
+import { DEMO, MOCK_MODE } from '../../state/mode.js';
 import { chats } from '../../state/live.js';
 import { Rich } from '../../lib/text.jsx';
 
@@ -60,7 +60,7 @@ function ProjectSteps({ state, dispatch }) {
         <button type="button" className="btn btn-primary btn-sm start-build" disabled={Boolean(state.pending)} onClick={() => dispatch({ type: 'start-build' })}>Start building</button>
         <p className="simple-count">Ask in the chat to change the plan. The steps are fixed once you start.</p>
       </>}
-      {building && <p className="simple-count">The assistant ticks a step when the camera and the board agree with it. You can tick one yourself here.</p>}
+      {building && <p className="simple-count">{DEMO ? 'Press Done in the chat to tick a step, or tick one yourself here.' : 'The assistant ticks a step when the camera and the board agree with it. You can tick one yourself here.'}</p>}
     </nav>
   );
 }

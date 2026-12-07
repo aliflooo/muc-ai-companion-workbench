@@ -1,3 +1,5 @@
+import { DEMO } from '../../state/mode.js';
+
 const ROWS = 8;
 const NONE = '—';
 const DOTS = { good: 'var(--dot-green)', live: 'var(--accent)', busy: 'var(--dot-yellow)', bad: 'var(--dot-red)' };
@@ -14,6 +16,9 @@ const ago = seconds => (seconds < 90 ? `${seconds} s ago` : `${Math.round(second
  * those are dashes; the list below then says which parts and wires the board measured.
  *
  * Without `sensing` (the mock demo) every value is a dash and there are no buttons.
+ *
+ * In the demo (DEMO) the card leaves out what the board could not do: a refused button, a
+ * shorted rail, rows it could not measure. What it did measure is shown as always.
  */
 export function BoardReadings({ sensing }) {
   const board = sensing?.board;
@@ -34,7 +39,7 @@ export function BoardReadings({ sensing }) {
           </button>
         </div>
       )}
-      {sensing?.error && <p className="readings-error" role="alert">{sensing.error}</p>}
+      {!DEMO && sensing?.error && <p className="readings-error" role="alert">{sensing.error}</p>}
       <div className="readings-summary">
         <span><strong>{shown(board?.rail_v, 2)}</strong> V</span><span><strong>{shown(board?.current_ma, 1)}</strong> mA</span><span><strong>{shown(board?.power_mw, 1)}</strong> mW</span>
       </div>
@@ -49,12 +54,12 @@ export function BoardReadings({ sensing }) {
       {parts && (
         <div className="readings-parts">
           <small>Measured with the power off · {ago(parts.age_seconds)}</small>
-          {parts.rail_short && <p className="readings-error">The + and − rails are shorted together.</p>}
-          {parts.cannot_measure && <p className="readings-error">{parts.cannot_measure}</p>}
+          {!DEMO && parts.rail_short && <p className="readings-error">The + and − rails are shorted together.</p>}
+          {!DEMO && parts.cannot_measure && <p className="readings-error">{parts.cannot_measure}</p>}
           {parts.lines.length > 0
             ? <ul>{parts.lines.map(line => <li key={line}>{line}</li>)}</ul>
-            : !parts.cannot_measure && <p className="empty-note">Nothing is plugged into rows 1 to {ROWS}.</p>}
-          {parts.not_measured.length > 0 && <p className="empty-note">Not measured, driven from outside: {parts.not_measured.join(', ')}</p>}
+            : !DEMO && !parts.cannot_measure && <p className="empty-note">Nothing is plugged into rows 1 to {ROWS}.</p>}
+          {!DEMO && parts.not_measured.length > 0 && <p className="empty-note">Not measured, driven from outside: {parts.not_measured.join(', ')}</p>}
         </div>
       )}
     </section>
