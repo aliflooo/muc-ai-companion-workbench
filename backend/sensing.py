@@ -40,6 +40,13 @@ LINE_TIMEOUT = 15.0     # seconds to wait for one line of a reply: a scan stops 
 SWING_OVER = 5.0        # seconds of voltages kept, to tell a steady strip from a switching one
 SCAN_GOOD_FOR = 5.0     # a question to the assistant rescans when the last scan is older than this
 LEAK_FLOOR_UA = 1.0     # a one-way trickle below this is not reported: the empty board shows 0.4 uA from strip 8R to the + rail
+# The board's own leakage. On its weak range (470 kilohm, about 10 uA) the firmware counts
+# 0.10 uA as conduction, and each strip leaks about that much by itself through its three
+# switches (0.10 to 0.16 uA measured, 2026-12-07). Parts add the leaks of the strips they
+# join: an LED with a resistor on its - leg joins three, and its + leg's strip then seemed to
+# conduct to all fifteen others at 12 megohm or more. So a weak-range current below this
+# counts as none. The price: a resistor above about 4 megohm is not seen.
+OWN_LEAK_UA = 1.0
 # The same two test points of the empty board now and then time as a capacitor of 1.0 nF
 # (1 scan in 15). Up to this much between them is the board's own wiring, not a part.
 STRAY_PAIR = frozenset(("8R", "P+"))
@@ -117,6 +124,29 @@ def _named(part: dict[str, Any]) -> dict[str, Any]:
         if key in out:
             out[key] = net(out[key])
     return out
+
+
+def _without_own_leakage(line: dict[str, Any]) -> dict[str, Any]:
+    """One line of the firmware's scan, with a weak-range current that is only the board's own
+    leakage set to none. Lines that are not a measured pair pass unchanged."""
+    if "a" not in line or "f" not in line:
+        return line
+    line = dict(line)
+    for way in ("f", "r"):
+        measured = line[way]
+        if measured.get("g") == "h" and measured.get("i", 0.0) < OWN_LEAK_UA:
+            line[way] = {**measured, "i": 0.0}
+    return line
+
+
+def _scan(rig: Any) -> dict[str, Any]:
+    """A scan as sbb names it, from the firmware's lines with the board's own leakage taken out.
+
+    sbb's own Rig.scan() names the parts from the lines as they come. Taking the leakage out
+    first lets it see an LED as an LED (not as something conducting both ways) and drop the
+    path through an LED and its resistor as the two parts it is made of.
+    """
+    return _sbb().parse_scan([_without_own_leakage(line) for line in rig.cmd("SCAN", multi=True)])
 
 
 def _real_parts(scan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -308,7 +338,7 @@ class Board:
                     return
             self._scanning = True
             try:
-                scan = rig.scan()
+                scan = _scan(rig)
             finally:
                 self._scanning = False
         if scan.get("error"):
