@@ -120,7 +120,8 @@ export async function withLiveReading(request, signal, onCameraWait = () => {}) 
     latest('/api/arduino/status', signal),
   ]);
   // Whether the app can upload a sketch to the student's Arduino right now, and to which board
-  let sent = { ...request, context: { ...request.context, arduino: { can_upload: arduino?.available === true, board: arduino?.board ?? null, port: arduino?.port ?? null, problem: arduino ? arduino.problem : 'The backend is running older code than this page and cannot upload sketches.' } } };
+  // (in the demo the reason it cannot is left out, so the assistant does not bring it up)
+  let sent = { ...request, context: { ...request.context, arduino: { can_upload: arduino?.available === true, board: arduino?.board ?? null, port: arduino?.port ?? null, problem: DEMO ? null : arduino ? arduino.problem : 'The backend is running older code than this page and cannot upload sketches.' } } };
   if (camera) sent = { ...sent, vision: camera.vision, context: { ...sent.context, camera_available: true, vision_age_seconds: Math.round(camera.age_seconds), vision_current: camera.current === true } };
   if (board) sent = { ...sent, measurements: board.measurements, context: { ...sent.context, sensing_available: true } };
   return sent;
