@@ -1,5 +1,5 @@
 import { MOCK_MODE } from '../../state/mode.js';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Rich } from '../../lib/text.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { Status } from '../ui/Primitives.jsx';
@@ -51,7 +51,7 @@ function Pending({ label }) {
   );
 }
 
-export function Chat({ state, dispatch }) {
+export function Chat({ state, dispatch, view }) {
   const [draft, setDraft] = useState('');
   const thread = useRef(null);
   const failureIndex = MOCK_MODE ? state.messages.findIndex(m => m.blocks?.some(b => b.type === 'check' && b.variant === 'fail')) : -1;
@@ -60,10 +60,19 @@ export function Chat({ state, dispatch }) {
   const showOpening = lastUser >= 0;
   const placeholder = MOCK_MODE ? 'Ask about Lab 3…' : state.project ? `Ask about ${state.project.title}…` : 'Describe what you want to build…';
 
-  useEffect(() => {
+  const latest = state.messages.at(-1);
+  const lastScroll = useRef(null);
+  useLayoutEffect(() => {
     const el = thread.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [state.messages.length, state.pending]);
+    if (!el.clientHeight) return;
+    const previous = lastScroll.current;
+    if (previous?.latest === latest && previous.pending === state.pending) return;
+    lastScroll.current = { latest, pending: state.pending };
+    const draft = latest?.blocks?.some(block => block.type === 'plan') && el.querySelector('[data-current-draft]');
+    el.scrollTop = draft
+      ? el.scrollTop + draft.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
+      : el.scrollHeight;
+  }, [latest, state.pending, view]);
 
   const send = text => {
     if (!text.trim()) return;

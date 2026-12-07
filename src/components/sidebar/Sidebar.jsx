@@ -56,10 +56,7 @@ function ProjectSteps({ state, dispatch }) {
           ? <label><input type="checkbox" checked={completed.includes(i + 1)} disabled={Boolean(state.pending)} onChange={() => dispatch({ type: 'toggle-step', index: i + 1 })} /><span>{step.title}{i === active && step.detail && <small><Rich text={step.detail} /></small>}</span></label>
           : <><span className="step-number">{i + 1}</span><span>{step.title}</span></>}
       </li>)}</ol>
-      {project && !building && <>
-        <button type="button" className="btn btn-primary btn-sm start-build" disabled={Boolean(state.pending)} onClick={() => dispatch({ type: 'start-build' })}>Start building</button>
-        <p className="simple-count">Ask in the chat to change the plan. The steps are fixed once you start.</p>
-      </>}
+      {project && !building && <p className="simple-count">Review the plan in Chat to start building.</p>}
       {building && <p className="simple-count">Self-reported completion.</p>}
     </nav>
   );

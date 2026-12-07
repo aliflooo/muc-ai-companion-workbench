@@ -191,7 +191,6 @@ export function suggestions(state) {
     return {
       label: 'Draft plan:',
       options: [
-        { label: 'Start building', hint: 'Fixes the steps and shows the first one', action: { type: 'start-build' }, likely: true },
         ask('What do the parts do?', 'What does each part in this plan do?'),
         ask('How does it work?', 'How does this circuit work?'),
       ],
