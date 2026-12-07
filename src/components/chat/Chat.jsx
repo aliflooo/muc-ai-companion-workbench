@@ -51,7 +51,7 @@ function Pending({ label }) {
   );
 }
 
-export function Chat({ state, dispatch }) {
+export function Chat({ state, dispatch, awaitingCamera = false }) {
   const [draft, setDraft] = useState('');
   const thread = useRef(null);
   const failureIndex = MOCK_MODE ? state.messages.findIndex(m => m.blocks?.some(b => b.type === 'check' && b.variant === 'fail')) : -1;
@@ -80,7 +80,7 @@ export function Chat({ state, dispatch }) {
         <div className={`thread-inner${MOCK_MODE && state.scene === 'home' ? ' centered' : ''}`}>
           {showOpening && <div className="msg-assistant"><div className="msg-body"><p>Connect a 220Ω resistor from row 1 to row 3. Tell me when it's in.</p></div></div>}
           {visibleMessages.map(m => <Message key={m.id} message={m} state={state} dispatch={dispatch} />)}
-          {state.pending && <Pending label={state.pending.label} />}
+          {state.pending && <Pending label={awaitingCamera ? 'Waiting for the camera’s next reading of the bench…' : state.pending.label} />}
         </div>
       </div>
       {MOCK_MODE && <div className="mock-prompts">{['Read resistor bands', 'Where is row 3?'].map(prompt => <button key={prompt} type="button" className="chip" disabled={Boolean(state.pending)} onClick={() => send(prompt)}>{prompt}</button>)}</div>}

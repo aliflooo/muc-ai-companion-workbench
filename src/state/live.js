@@ -89,16 +89,24 @@ async function latest(path, signal) {
 }
 
 /**
- * The request with what the bench senses now: the camera's latest reading as `vision`, when
- * the live view has one, and the sensing breadboard's readings as `measurements`, when it
- * is connected. The camera's reading comes from a photo some seconds old, so its age goes
- * along in the context. With the power off the board measures its parts afresh for the
- * question, which takes a few seconds. Without either, the question goes as it is.
+ * The request with what the bench senses now: the camera's reading as `vision`, when the
+ * live view has one, and the sensing breadboard's readings as `measurements`, when it is
+ * connected. Without either, the question goes as it is.
+ *
+ * The assistant is to answer about the bench as it is, so the question waits for a camera
+ * reading that shows it: one whose photo was taken after the question was asked, or after
+ * the last movement on the bench. That is no wait when nothing has moved, and ten to twenty
+ * seconds when something just has. If none comes in half a minute the last reading goes
+ * anyway, marked as not current, with its age. The board is asked after that: with the
+ * power off it measures its parts afresh, which takes a few seconds.
  */
-export async function withLiveReading(request, signal) {
-  const [camera, board] = await Promise.all([latest('/api/vision/live/reading', signal), latest('/api/sensing/reading', signal)]);
+export async function withLiveReading(request, signal, onCameraWait = () => {}) {
+  onCameraWait(true);
+  const camera = await latest('/api/vision/live/reading?current=true', signal);
+  onCameraWait(false);
+  const board = await latest('/api/sensing/reading', signal);
   let sent = request;
-  if (camera) sent = { ...sent, vision: camera.vision, context: { ...sent.context, camera_available: true, vision_age_seconds: Math.round(camera.age_seconds) } };
+  if (camera) sent = { ...sent, vision: camera.vision, context: { ...sent.context, camera_available: true, vision_age_seconds: Math.round(camera.age_seconds), vision_current: camera.current === true } };
   if (board) sent = { ...sent, measurements: board.measurements, context: { ...sent.context, sensing_available: true } };
   return sent;
 }
@@ -107,7 +115,7 @@ export async function withLiveReading(request, signal) {
 export function readingSent(request) {
   const parts = request.vision.parts?.length ?? 0;
   const camera = request.context.camera_available
-    ? `Bench reading sent: ${parts} part${parts === 1 ? '' : 's'}, photo ${request.context.vision_age_seconds} s old`
+    ? `Bench reading sent: ${parts} part${parts === 1 ? '' : 's'}, photo ${request.context.vision_age_seconds} s old${request.context.vision_current ? '' : ', may be out of date'}`
     : 'No bench reading sent';
   return request.context.sensing_available ? `${camera} · board readings, power ${request.measurements.power}` : camera;
 }

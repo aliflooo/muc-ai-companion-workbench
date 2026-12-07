@@ -71,7 +71,7 @@ the breadboard holes or Arduino pins its ends are in out. It is classical comput
 | `GET /api/vision/scan/picture` | The latest scan's photo with every part and pin drawn on it (JPEG). |
 | `GET /api/vision/live` | The live view: the camera's video with the latest reading drawn over it, as pictures for an `<img>` (`multipart/x-mixed-replace`). `view` is `camera` or `close-up`, `width` is 320 to 1920. |
 | `GET /api/vision/live/status` | Whether the live view has video, and one line on what it shows. Asking keeps the camera running. |
-| `GET /api/vision/live/reading` | The reading the live view is drawing: `{"vision": detector JSON, "age_seconds": age of its photo}`. 404 while there is none. |
+| `GET /api/vision/live/reading` | The reading the live view is drawing: `{"vision": detector JSON, "age_seconds": age of its photo, "current": whether the photo postdates the last movement on the bench}`. With `?current=true` it waits for such a reading, half a minute at most. 404 while there is none. |
 
 Both scan endpoints return the detector JSON that the assistant prompt describes, and the live
 reading has it under `vision`. Pass it as `vision` in `POST /api/assist`. `vision/mock/` has
@@ -102,9 +102,14 @@ and names parts lying loose on the desk. It does not read LED polarity or resist
 `vision/evaluate.py` scores it against the boards recorded in `vision/truth.json`; the photos
 those name are kept out of git.
 
-In normal mode each chat question carries the live view's latest reading: the frontend fetches
-it just before `POST /api/assist` and sends it as `vision`, with `context.camera_available` true
+In normal mode each chat question carries the live view's reading: the frontend fetches it
+just before `POST /api/assist` and sends it as `vision`, with `context.camera_available` true
 and the photo's age as `context.vision_age_seconds` (`withLiveReading` in `src/state/live.js`).
+The assistant is to answer about the bench as it is, so the fetch waits for a reading whose
+photo was taken after the question was asked or after the last movement the video showed:
+no wait when nothing has moved, ten to twenty seconds when something just has. The chat says
+"Waiting for the camera's next reading of the bench" meanwhile. `context.vision_current` tells
+the assistant whether it got one; after half a minute the last reading goes anyway, as not current.
 The reply's header says what was sent. With no reading (camera off, or no board in sight) the
 question goes with an empty `vision`, as before. Mock mode sends no reading.
 
@@ -134,6 +139,7 @@ in `sensing/`.
 | `GET /api/sensing/reading` | The readings to pass as `measurements` to `POST /api/assist`. With the power off the parts are measured afresh first, which takes a few seconds |
 | `POST /api/sensing/power` | `{"on": true}` or `{"on": false}`. 409 when the board refuses, as it does over a shorted rail |
 | `POST /api/sensing/scan` | Measure the parts again. Needs the power off |
+| `GET /api/sensing/scan/raw` | The firmware's own lines of the last scan, for looking into a reading that seems wrong |
 
 In normal mode the Board readings card shows these and has the two buttons, and each chat
 question carries the readings as `measurements`, with `context.sensing_available` true, next

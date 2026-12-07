@@ -24,6 +24,7 @@ RETRY_AFTER = 3.0           # seconds before trying again when the phone does no
 # beside this size the phone takes them at 3840x2160, the size the scanner was scored on.
 # Beside 1920x1080 video it takes them at 4080x3060 instead.
 VIDEO_SIZE = "2560x1440"
+CURRENT_WAIT = 30.0         # seconds a question waits for a reading that shows the bench as it is now
 NOT_SET_UP = ("No bench camera is set up. Copy vision/config.example.json to vision/config.json "
               "and put in the phone's IP Webcam address.")
 
@@ -116,17 +117,34 @@ class LiveView:
         return {"video": watch.live(now), "reading": watch.reading is not None, "session": int(watch.began),
                 "tone": self._tones.get(colour, "busy"), "message": message}
 
-    def reading(self) -> tuple[dict[str, Any], float] | None:
-        """The reading now drawn, as (the scanner's result, how many seconds old its photo is).
+    def reading(self, current: bool = False) -> tuple[dict[str, Any], float, bool] | None:
+        """The reading now drawn, as (the scanner's result, how many seconds old its photo is,
+        whether it shows the bench as it is now).
 
         The result is detector JSON. None when there is no reading: the camera is not
         running, or no photo has shown the board lately.
+
+        A reading shows the bench as it is now when its photo was taken after the last
+        movement on the bench, or after this was asked. With `current`, one that does not
+        is not returned at once: a photo is ordered and the answer waits for its reading,
+        CURRENT_WAIT seconds at most. That is ten to twenty seconds when something has just
+        been moved, and no time when nothing has.
         """
-        watch = self._watch
-        reading = watch.reading if watch is not None else None
+        asked = time.time()
+        while True:
+            watch = self._watch
+            if watch is None:
+                return None
+            reading, shows_now = watch.reading, watch.shows_now(asked)
+            if shows_now or not current or time.time() - asked > CURRENT_WAIT:
+                break
+            self._asked = time.time()   # the camera stays on while a question waits for it
+            if not watch.scanner.busy:
+                watch.want_photo()
+            time.sleep(0.2)
         if reading is None:
             return None
-        return reading.result, max(0.0, time.time() - reading.taken)
+        return reading.result, max(0.0, time.time() - reading.taken), shows_now
 
     def picture(self, view: str, width: int, after: Any = None, wait: float = 1.0) -> tuple[Any, bytes] | None:
         """The view as it is now, as (stamp, JPEG bytes). Asking keeps the camera running.

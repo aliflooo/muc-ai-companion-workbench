@@ -1,6 +1,6 @@
 import { BACKEND, MOCK_MODE } from './state/mode.js';
 import { liveReducer, readingSent, restoreLive, saveChats, withLiveReading } from './state/live.js';
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { reducer, initFromPreset } from './state/session.js';
 import { LAB3, LAB4, sketch, serialLog } from './data/lab.js';
 import { clock } from './lib/clock.js';
@@ -80,6 +80,7 @@ function chatReducer(state, action) {
 export default function App() {
   const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : restoreLive(clock(), Date.now()));
   const dispatch = useCallback(action => rawDispatch({ ...action, time: clock(), now: Date.now() }), []);
+  const [awaitingCamera, setAwaitingCamera] = useState(false);
 
   // Outside the mock demo every session is kept in this browser, for the chat history
   useEffect(() => {
@@ -91,10 +92,18 @@ export default function App() {
     if (!pending) return undefined;
     if (pending.on === 'ai') {
       const controller = new AbortController();
+      // A question waits for a camera reading that shows the bench as it is now. When that
+      // takes more than a moment, the chat says what it is waiting for.
+      let slow;
+      const cameraWait = waiting => {
+        clearTimeout(slow);
+        if (waiting) slow = setTimeout(() => setAwaitingCamera(true), 1500);
+        else setAwaitingCamera(false);
+      };
       async function getReply() {
         try {
-          // Outside the mock demo each question carries what the bench camera last read
-          const request = MOCK_MODE ? pending.request : await withLiveReading(pending.request, controller.signal);
+          // Outside the mock demo each question carries what the bench camera and the board read
+          const request = MOCK_MODE ? pending.request : await withLiveReading(pending.request, controller.signal, cameraWait);
           const response = await fetch(`${BACKEND}/api/assist`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(request), signal: controller.signal,
@@ -110,7 +119,10 @@ export default function App() {
         }
       }
       getReply();
-      return () => controller.abort();
+      return () => {
+        controller.abort();
+        cameraWait(false);
+      };
     }
     const id = setTimeout(() => dispatch({ type: 'resolve', pending }), CHECK_DELAY_MS);
     return () => clearTimeout(id);
@@ -137,7 +149,7 @@ export default function App() {
       <AppBar state={state} dispatch={dispatch} />
       <div className="cols">
         <Sidebar state={state} dispatch={dispatch} />
-        <Chat state={state} dispatch={dispatch} />
+        <Chat state={state} dispatch={dispatch} awaitingCamera={awaitingCamera} />
         <ContextPanel state={state} dispatch={dispatch} />
       </div>
     </div>

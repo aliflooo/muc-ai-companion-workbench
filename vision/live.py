@@ -46,6 +46,7 @@ MOTION_SPAN = 0.25          # seconds between the two copies compared
 MOTION_LEVEL = 20           # change in a pixel, of 255, that counts
 MOTION_PIXELS = 30          # pixels changed that count as movement
 RETRY_AFTER = 2.0           # seconds before trying again when a reading failed or showed no board
+SETTLED = 0.5               # seconds after the last movement before a photo counts as showing the bench as it is
 
 GREEN, AMBER, RED = (80, 200, 80), (0, 190, 255), (60, 60, 230)
 
@@ -329,6 +330,19 @@ class Watch:
         self._last_motion = 0.0       # when the video last showed something moving
         self._last_photo = 0.0        # when the last photo that has been read was taken
         self._quiet_until = self._retry_at = 0.0
+
+    def shows_now(self, since=None):
+        """Whether the reading drawn shows the bench as it is now: its photo was taken after the
+        last movement the video showed, or after the moment `since`, and no photo after it
+        has failed to show the board."""
+        reading = self.reading
+        if reading is None or self.failed:
+            return False
+        return reading.taken > self._last_motion + SETTLED or (since is not None and reading.taken >= since)
+
+    def want_photo(self):
+        """Have a photo taken as soon as the scanner is free, whether or not one is due."""
+        self.at_once = True
 
     def live(self, now):
         """Whether the video is arriving."""
