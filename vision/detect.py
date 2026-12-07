@@ -153,6 +153,10 @@ BUTTON_PLUNGER_DARKER = 40.0    # how much darker than the desk the plunger is, 
 BUTTON_CLEAR_MM = 3.0           # nothing this near the breadboard, the Arduino or a wide object is a button
 BUTTON_OBJECT_MM2 = 90          # a wide object smaller than this may be the button itself: its plunger alone (29 to 34), or all of it where its top counts as coloured (67 and 68). A loose LED (76 to 83) is looked at too; a potentiometer is 180 or more
 RESISTOR_LOOSE_MM = 12.0      # a resistor loose on the desk shows as its body alone (6 mm): its bare legs are not picked out
+RESISTOR_PALE = 18            # saturation (of 255) under which a loose resistor's body has no colour of its own (see _body_colour): grey rims and black connectors measure 6 to 11, the palest resistor 25
+RESISTOR_ON_STAND = 0.8       # on a white stand its body is whatever is darker than this share of the stand's lightness (see _whole_on_stand): whole at 0.8 and 0.85, broken on one photo of nine at 0.7
+RESISTOR_STAND_REACH_MM = 4.0  # how far beyond the piece that was traced the rest of the body is looked for
+RESISTOR_BANDING_ON_STAND = 32.0  # the banding asked of a body on the stand: 38 to 62 there, where the same resistor gives 73 to 86 on the wood
 POT_LYING_AREA_MM2 = (160, 330)  # a trimmer potentiometer on its side: 186 to 243. Connector housings: 112 at most
 # A dull wire on the board that is neither coloured nor black enough to count (a dark green jumper in a bright photo)
 DULL_WIRE_MM = 8.0                  # its length, at least
@@ -724,15 +728,15 @@ def _straight_on(mask, run):
 # Colours
 # ---------------------------------------------------------------------------
 
-def color_name(bgr_pixels):
-    """Everyday colour name for a set of pixels."""
+def color_name(bgr_pixels, pale=45):
+    """Everyday colour name for a set of pixels. Under a saturation of `pale` they are white or grey."""
     if len(bgr_pixels) == 0:
         return "unknown"
     median = np.median(bgr_pixels.reshape(-1, 3), axis=0).astype(np.uint8).reshape(1, 1, 3)
     hue, sat, val = cv2.cvtColor(median, cv2.COLOR_BGR2HSV)[0, 0].astype(int)
     if val < 55 or (val < 90 and sat < 80):
         return "black"
-    if sat < 45:
+    if sat < pale:
         return "white" if val > 185 else "gray"
     if hue < 8 or hue >= 170:
         return "red"
@@ -1731,6 +1735,44 @@ def _banding(patch, body):
     return float(np.percentile(levels, 90) - np.percentile(levels, 10))
 
 
+def _body_colour(pixels):
+    """Everyday name of a resistor body's own colour, which shows between its bands.
+
+    The bands are dark and of any colour, so the typical pixel of the whole body is a mix of
+    body and bands. With a white stand in the frame the kit's pale blue body photographs
+    paler, and that mix fell either side of the line between grey and coloured (saturation
+    36 to 51, the line being 45): it was named grey on two photos of four (layout 18), and
+    a grey bar is not taken for a resistor. The lighter half of the body is the body
+    itself. It is paler than the mix, so the line for it is lower.
+    """
+    pixels = pixels.reshape(-1, 3)
+    light = cv2.cvtColor(pixels.reshape(-1, 1, 3), cv2.COLOR_BGR2LAB)[:, 0, 0]
+    return color_name(pixels[light >= np.median(light)], pale=RESISTOR_PALE)
+
+
+def _whole_on_stand(light, masks, box, inside):
+    """All of a pale part lying on a white stand, given the piece of it that was traced.
+
+    A thing counts on the stand when it is unlike the stand in colour, or black. A resistor's
+    body is neither all over: the kit's is a pale blue 13 to 18 from the stand's own bluish
+    white, where 16 is asked, and about 0.7 as light as the stand, where black starts at
+    0.45. Only its bands and its ends were traced, as a ragged piece 2.6 to 3.6 mm long on
+    five photos of nine (layout 17). But all of it is plainly darker than the stand. So the
+    traced piece is grown over what touches it and is darker than `RESISTOR_ON_STAND` of the
+    stand's lightness: 6.6 to 6.9 by 2.4 to 2.7 mm on all nine.
+    Returns (mask, x, y), the mask being of a window whose corner is at (x, y).
+    """
+    x, y, bw, bh = box
+    h, w = light.shape
+    m = int(RESISTOR_STAND_REACH_MM * MM)
+    x0, y0, x1, y1 = max(0, x - m), max(0, y - m), min(w, x + bw + m), min(h, y + bh + m)
+    seed = np.zeros((y1 - y0, x1 - x0), bool)
+    seed[y - y0:y - y0 + bh, x - x0:x - x0 + bw] = inside
+    darker = (light[y0:y1, x0:x1] < RESISTOR_ON_STAND * float(masks["stand_white"][0])) & (masks["stand"][y0:y1, x0:x1] > 0)
+    _, labels = cv2.connectedComponents((darker | seed).astype(np.uint8), connectivity=8)
+    return np.isin(labels, np.unique(labels[seed])), x0, y0
+
+
 def _resistor_pins(part, mask_pts, masks, holes, seated=True):
     """A resistor's leads run on from both ends of its body and drop into holes.
 
@@ -2500,6 +2542,7 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     edge = cv2.erode(valid, np.ones((int(4 * MM) | 1, int(4 * MM) | 1), np.uint8)) == 0
 
     led_centres = [(led.box[0] + led.box[2] / 2, led.box[1] + led.box[3] / 2) for led in parts]
+    stand_light = None  # the scene's lightness, smoothed: made when a part on the stand is first measured
     masks["traced"] = fg  # the exact shapes that are followed below, for looking at when a trace goes wrong
     count, labels, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
     for i in range(1, count):
@@ -2580,20 +2623,39 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
         # bare legs do not show against the wood, so the body is all there is of it. Clear
         # of any wide object: the wires in a parts box leave short banded slivers at its rim.
         cx, cy = int(np.clip(center[0], 0, w - 1)), int(np.clip(center[1], 0, h - 1))
-        if not on_board and not among_holes and length_mm < RESISTOR_LOOSE_MM and 4.5 <= body_long <= 11 \
-                and 1.4 <= body_short <= 3.6 and float(local_colored[thick].mean()) > 0.3 \
-                and from_object[cy, cx] >= SLIVER_REACH and not uno_zone[cy, cx] \
-                and color_name(scene_img[y:y + bh, x:x + bw][thick]) not in ("black", "gray", "white") \
-                and _banding(scene_img[y:y + bh, x:x + bw], thick) >= RESISTOR_BANDING:
+        loose = not on_board and not among_holes and length_mm < RESISTOR_LOOSE_MM \
+            and from_object[cy, cx] >= SLIVER_REACH and not uno_zone[cy, cx]
+        # The bar that is measured: what was traced, with its corner in the scene
+        shape, shape_at, bar, banding_least = mask[2:-2, 2:-2], (x, y), thick, RESISTOR_BANDING
+        whole_body = False
+        if loose and on_stand and masks["stand"][cy, cx]:
+            # On the stand only part of a pale body is traced: measure all of it
+            if stand_light is None:
+                stand_light = cv2.GaussianBlur(lab[..., 0], (0, 0), 0.04 * P).astype(np.float32)
+            whole, wx, wy = _whole_on_stand(stand_light, masks, (x, y, bw, bh), inside)
+            whole_thick = cv2.morphologyEx(whole.astype(np.uint8), cv2.MORPH_OPEN,
+                                           cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+            if whole_thick.any():
+                _, (rw, rh), _ = cv2.minAreaRect(cv2.findNonZero(whole_thick.astype(np.uint8)))
+                body_long, body_short = max(rw, rh) / MM, min(rw, rh) / MM
+                shape, shape_at, bar, banding_least = whole.astype(np.uint8), (wx, wy), whole_thick, RESISTOR_BANDING_ON_STAND
+                whole_body = True
+        bar_patch = scene_img[shape_at[1]:shape_at[1] + bar.shape[0], shape_at[0]:shape_at[0] + bar.shape[1]]
+        # "Coloured" is asked of what was traced. A body found by its lightness is not
+        # coloured all over, which is why it was grown; its own colour is asked of it below.
+        if loose and 4.5 <= body_long <= 11 and 1.4 <= body_short <= 3.6 \
+                and (whole_body or float(local_colored[thick].mean()) > 0.3) \
+                and _body_colour(bar_patch[bar]) not in ("black", "gray", "white") \
+                and _banding(bar_patch, bar) >= banding_least:
             part.kind, part.on_board = "resistor", False
-            part.color = color_name(scene_img[y:y + bh, x:x + bw][thick])
+            part.color = _body_colour(bar_patch[bar])
             part.confidence = 0.5
             part.notes.append("lying loose on the desk")
             k = int(2 * MM) | 1
-            around = cv2.dilate(cv2.copyMakeBorder(mask, k, k, k, k, cv2.BORDER_CONSTANT, value=0),
+            around = cv2.dilate(cv2.copyMakeBorder(shape, k, k, k, k, cv2.BORDER_CONSTANT, value=0),
                                 cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
             ring = max(cv2.findContours(around, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
-            part.outline = ring.reshape(-1, 2).astype(np.float32) + origin - k
+            part.outline = ring.reshape(-1, 2).astype(np.float32) + np.array(shape_at, dtype=np.float32) - k
             parts.append(part)
             continue
         # Short flat jumpers are a few holes long. Only believe something that short if it
