@@ -17,7 +17,7 @@ from fastapi.responses import StreamingResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import live_view, scanner, sensing
+from . import arduino, live_view, scanner, sensing
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -118,6 +118,11 @@ class AssistResponse(BaseModel):
     step_checks: list[StepCheck]
     # The steps whose tick changes, after checking what the student reports against the readings
     step_updates: list[StepUpdate]
+    # The whole Arduino sketch for the project when the reply shows, offers or changes the code,
+    # otherwise empty. With offer_upload the app puts "Upload it for me" and "Edit it together"
+    # under the reply. The app uploads on the student's click, never the model.
+    sketch: str
+    offer_upload: bool
     message: str = Field(min_length=1)
     checklist: list[str] = Field(default_factory=list)
     next_action: str = Field(min_length=1)
@@ -360,6 +365,57 @@ Checking the build, while context.phase is 'building':
   the start of the build, and the student has said nothing: check the current
   step as above and answer in one or two sentences. If nothing can be told
   from the readings, say only that they should press Done when it is finished.
+The Arduino's code:
+- The student's Arduino is plugged into the computer this app runs on, and the
+  app can compile a sketch and upload it to that Arduino itself.
+  context.arduino says whether it can right now: can_upload, the board and the
+  port, and when it cannot, problem says why. You never upload: the app does,
+  when the student presses the button it shows.
+- sketch is the whole Arduino sketch for this project as one file: setup and
+  loop, the pins the plan uses, a short comment on what each part of it does.
+  Return it whenever your reply shows the code, offers it or changes it, and
+  an empty string otherwise. context.sketch, when present, is the sketch as it
+  stands: change that one, do not start again, and return all of it, never a
+  fragment. Do not put the code in message as well: the app shows sketch
+  under your message.
+- When the step that uploads a sketch comes, ask. That is: your reply ticks
+  the step before it so that the upload step is the next open one, or the
+  upload step is the current step and no sketch has been offered for it yet,
+  or the student asks for the code to be uploaded. If context.arduino.can_upload
+  is true, return the sketch, set offer_upload true, and end message with this
+  one question: would they like you to upload it to the Arduino now, or would
+  they rather go through the code and edit it together first? The app shows
+  those two choices as buttons. Do not tell them to open the Arduino IDE, and
+  do not tick the upload step.
+- A student who asks for the code, or asks you to upload it, gets that at any
+  point of the build, also while earlier steps are still open: return the
+  sketch with offer_upload true and ask the same question. Do not refuse or
+  put it off because it is not the upload step yet. If steps before it are
+  open, say in one sentence that the circuit is not finished, so the sketch
+  will run but the parts will not respond until it is.
+- If they would rather edit it together: go through the sketch with them in
+  plain words, a part at a time, and change what they ask for. Each reply that
+  changes the code returns the whole changed sketch. When a version is ready
+  and they have not said they want more changes, set offer_upload true again
+  and ask whether to upload it.
+- context.upload_result is what the app's upload just did, and it settles an
+  upload step. ok true: the sketch is on the Arduino. Tick the upload step in
+  step_updates and say it was uploaded, to which board. ok false with stage
+  'compile': the code did not compile, and output is the compiler's own words.
+  Say in plain words what is wrong, correct it in sketch, set offer_upload
+  true and ask whether to upload the corrected one. ok false with stage
+  'upload' or 'find': the board was not reached. Say what output says in plain
+  words (the USB cable, or another program such as the Arduino IDE's Serial
+  Monitor holding the port), and offer again with the same sketch.
+- If context.arduino.can_upload is false or missing: return the sketch with
+  offer_upload false, say once why the app cannot upload it (problem), and
+  tell them to upload it from the Arduino IDE. Then the upload step is ticked
+  on their word, as any step the readings cannot show.
+- An upload does not need edit mode, and it restarts the Arduino. If the
+  sketch drives a pin that a part hangs on, say what will start happening.
+- In a plan you write, the upload step says what the sketch does and that you
+  can upload it for them when they get there. It does not send them to the
+  Arduino IDE.
 The vision field may contain structured breadboard detector JSON:
 - board_found=false means no breadboard was detected; empty parts/loose lists
   then provide no evidence about the circuit. board and arduino are diagnostics,
@@ -584,9 +640,13 @@ def assist(request: AssistRequest) -> AssistResponse:
     # Ticks are for the steps of a build that is under way, and one per step
     building = request.context.get("phase") == "building" and reply.plan is None
     ticks = {update.step: update for update in reply.step_updates if 1 <= update.step <= len(request.steps)}
+    # An upload is offered only where the app can make one, and only with a sketch to upload
+    arduino_now = request.context.get("arduino")
+    can_upload = isinstance(arduino_now, dict) and arduino_now.get("can_upload") is True
     reply = reply.model_copy(update={
         "step_updates": sorted(ticks.values(), key=lambda update: update.step) if building else [],
         "step_checks": reply.step_checks if building else [],
+        "offer_upload": reply.offer_upload and can_upload and bool(reply.sketch),
     })
     return reply
 
@@ -766,6 +826,27 @@ def sensing_power(request: PowerRequest) -> dict[str, Any]:
 def sensing_scan() -> dict[str, Any]:
     """Measure the parts in rows 1 to 8 again. Needs the power off (409 otherwise)."""
     return ask_board(sensing.board.scan)
+
+
+class UploadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    code: str = Field(min_length=1, max_length=arduino.SKETCH_MAX)
+
+
+@app.get("/api/arduino/status")
+def arduino_status() -> dict[str, Any]:
+    """Whether a sketch can be uploaded to the student's Arduino from here: `available`, the
+    `board` and `port` it would go to, and `problem` when it cannot."""
+    return arduino.status()
+
+
+@app.post("/api/arduino/upload")
+def arduino_upload(request: UploadRequest) -> dict[str, Any]:
+    """Compile the sketch and upload it to the student's Arduino. The page calls this when the
+    student presses "Upload it for me". Always 200: `ok` says whether it is on the board,
+    `stage` how far it got ('find', 'compile', 'upload') and `output` what the tool said."""
+    return arduino.upload(request.code)
 
 
 @app.get("/api/sensing/scan/raw")

@@ -10,6 +10,12 @@
 // step is done or asks anything else, the question goes out with what the camera and the
 // sensing breadboard read, and the reply says which ticks to set or take away
 // (`step_updates`). The student can still tick a step by hand in the step list.
+//
+// The Arduino's code. A reply may carry the project's whole sketch (`sketch`), which is kept
+// as the sketch that stands, and may offer to upload it (`offer_upload`). The offer shows as
+// two options: "Upload it for me", on which the page has the backend compile and upload
+// the sketch and then tells the assistant how it went, and "Edit it together", which is a
+// chat message. Nothing is uploaded without that click.
 
 import { PRESETS } from '../data/projects.js';
 import { BACKEND } from './mode.js';
@@ -23,6 +29,7 @@ const GREETING = 'What circuit do you want to build? Pick one of the basic circu
 export function initLive(time, now, sessions = []) {
   return {
     id: now, updated: now, scene: 'home', project: null, proposal: null, undo: null, pending: null, seq: 1, completed: [], sessions,
+    sketch: null, offer: false,
     messages: [{ id: 1, kind: 'assistant', time, text: GREETING, blocks: [] }],
   };
 }
@@ -39,7 +46,8 @@ function planText(plan) {
   ].join('\n');
 }
 
-const blockText = block => (block.type === 'plan' ? planText(block.plan) : block.text);
+// The sketch itself goes with each question as context.sketch, so the history only notes it
+const blockText = block => (block.type === 'plan' ? planText(block.plan) : block.type === 'code' ? '(The sketch was shown here.)' : block.text);
 
 /** The last turns as the API takes them: beginning with the student, same speaker's turns joined. */
 function history(messages) {
@@ -58,9 +66,10 @@ const PHASES = { home: 'choosing', plan: 'planning', build: 'building' };
 
 /**
  * The question as the backend takes it. `reported` is the step the student has just called
- * finished, for the assistant to check; `auto` marks a check the app asks for by itself.
+ * finished, for the assistant to check; `auto` marks a check the app asks for by itself;
+ * `uploaded` is what an upload of the sketch has just come to.
  */
-export function liveRequest(state, message, debugging = false, { reported = null, auto = false } = {}) {
+export function liveRequest(state, message, debugging = false, { reported = null, auto = false, uploaded = null } = {}) {
   const { project, scene, completed } = state;
   const building = scene === 'build' && Boolean(project);
   return {
@@ -73,7 +82,10 @@ export function liveRequest(state, message, debugging = false, { reported = null
     completed_steps: building ? completed : [],
     materials: project ? { required: project.parts.map(({ name, kind, need, note }) => ({ name, kind, quantity: need, note })) } : {},
     vision: {}, measurements: {},
-    context: { phase: PHASES[scene], project_goal: project?.goal, simulated: false, camera_available: false, sensing_available: false, ...(auto ? { auto_check: true } : {}) },
+    context: {
+      phase: PHASES[scene], project_goal: project?.goal, simulated: false, camera_available: false, sensing_available: false,
+      ...(auto ? { auto_check: true } : {}), ...(state.sketch ? { sketch: state.sketch } : {}), ...(uploaded ? { upload_result: uploaded } : {}),
+    },
     history: history(state.messages),
   };
 }
@@ -102,11 +114,13 @@ async function latest(path, signal) {
  */
 export async function withLiveReading(request, signal, onCameraWait = () => {}) {
   onCameraWait(true);
-  const [camera, board] = await Promise.all([
+  const [camera, board, arduino] = await Promise.all([
     latest('/api/vision/live/reading?current=true', signal).finally(() => onCameraWait(false)),
     latest('/api/sensing/reading', signal),
+    latest('/api/arduino/status', signal),
   ]);
-  let sent = request;
+  // Whether the app can upload a sketch to the student's Arduino right now, and to which board
+  let sent = { ...request, context: { ...request.context, arduino: { can_upload: arduino?.available === true, board: arduino?.board ?? null, port: arduino?.port ?? null, problem: arduino ? arduino.problem : 'The backend is running older code than this page and cannot upload sketches.' } } };
   if (camera) sent = { ...sent, vision: camera.vision, context: { ...sent.context, camera_available: true, vision_age_seconds: Math.round(camera.age_seconds), vision_current: camera.current === true } };
   if (board) sent = { ...sent, measurements: board.measurements, context: { ...sent.context, sensing_available: true } };
   return sent;
@@ -222,6 +236,16 @@ const stepsAre = steps => (steps.length === 1 ? `Step ${steps[0]} is` : `Steps $
 export function suggestions(state) {
   const { project, scene, completed } = state;
   const ask = (label, text, debugging = false) => ({ label, hint: `Sends: ${text}`, action: { type: 'say', text, debugging } });
+  // The assistant has just offered to upload the sketch: the two answers to that come first
+  if (state.offer && state.sketch) {
+    return {
+      label: 'The sketch:',
+      options: [
+        { label: 'Upload it for me', hint: 'Compiles the sketch shown above and uploads it to the Arduino', action: { type: 'upload-sketch' }, likely: true },
+        ask('Edit it together', 'I would rather go through the code and edit it together first.'),
+      ],
+    };
+  }
   if (!project) {
     return { label: 'Basic circuits:', options: PRESETS.map(preset => ({ label: preset.title, hint: preset.blurb, action: { type: 'pick-project', id: preset.id } })) };
   }
@@ -266,8 +290,8 @@ const STORE = 'workbench.chats.v1';
 const KEEP = 30;
 
 /** A session as the history keeps it: without the other chats, and without a question in flight. */
-function bare({ id, updated, scene, project, proposal, undo, messages, seq, completed }) {
-  return { id, updated, scene, project, proposal, undo, messages, seq, completed };
+function bare({ id, updated, scene, project, proposal, undo, messages, seq, completed, sketch = null, offer = false }) {
+  return { id, updated, scene, project, proposal, undo, messages, seq, completed, sketch, offer };
 }
 
 /** Whether the student has picked or said anything yet. A session with only the greeting is not kept. */
@@ -322,7 +346,21 @@ function step(state, action) {
     return action.id === state.id ? initLive(t, action.now, sessions) : { ...state, sessions };
   }
   if (action.type === 'go' || action.type === 'preset') return state;
-  if (state.pending && action.type !== 'chat-reply') return state;
+  if (state.pending && action.type !== 'chat-reply' && action.type !== 'upload-result') return state;
+
+  // "Upload it for me": the page has the backend compile and upload the sketch that stands
+  if (action.type === 'upload-sketch') {
+    if (!state.sketch) return state;
+    const s = add({ ...state, offer: false }, { kind: 'you', text: 'Upload it for me.' });
+    return { ...s, pending: { on: 'upload', label: 'Compiling the sketch and uploading it to the Arduino… the first time can take a minute or two', code: state.sketch } };
+  }
+  // How the upload went is put to the assistant, which ticks the step or explains the error
+  if (action.type === 'upload-result') {
+    if (state.pending?.on !== 'upload' || state.pending !== action.pending) return state;
+    const { result } = action;
+    const request = liveRequest(state, 'The app has just tried to upload the sketch to the Arduino. context.upload_result says how it went.', false, { uploaded: result });
+    return { ...state, pending: { on: 'ai', label: result.ok ? 'Uploaded. Checking the step…' : 'The upload did not go through. Looking at why…', request } };
+  }
 
   if (action.type === 'pick-project') {
     const preset = PRESETS.find(p => p.id === action.id);
@@ -365,11 +403,13 @@ function step(state, action) {
 
   // The open step reported finished, by the Done option or by typing just that
   const open = state.scene === 'build' && state.project ? firstOpenStep(state.project, state.completed) : 0;
-  if (action.type === 'step-done') return open ? stepDone(state, open, `Done with step ${open}.`) : state;
+  if (action.type === 'step-done') return open ? stepDone({ ...state, offer: false }, open, `Done with step ${open}.`) : state;
 
   if (action.type === 'say') {
     const text = action.text.trim();
     if (!text) return state;
+    // Whatever the student says next answers an open offer to upload: its options go
+    state = { ...state, offer: false };
     if (open && DONE.test(text)) return stepDone(state, open, text);
     // A reply that carries a whole plan takes the assistant far longer than a chat answer
     const label = state.scene === 'build' ? 'Asking the assistant…' : 'Asking the assistant… a plan can take up to a minute';
@@ -383,7 +423,14 @@ function step(state, action) {
     if (error && asked.context.auto_check) return { ...state, pending: null };
     const blocks = data ? [...data.checklist, data.next_action, ...data.warnings].filter(Boolean).map(text => ({ type: 'note', text })) : [];
     if (error && asked.reported_completed_step) blocks.push({ type: 'note', text: 'The step was not checked. You can tick it yourself in the step list.' });
+    // The assistant could not be told how the upload went: the student still is
+    const uploaded = asked.context.upload_result;
+    if (error && uploaded) blocks.push({ type: 'note', text: uploaded.ok ? `The sketch was uploaded to the ${uploaded.board ?? 'Arduino'}.` : `The sketch was not uploaded. ${uploaded.output ?? ''}` });
     let s = { ...state, pending: null };
+    // The reply's sketch becomes the sketch that stands, and is shown under the message
+    const sketch = (data?.sketch ?? '').trim();
+    if (sketch) blocks.unshift({ type: 'code', text: sketch });
+    if (data) s = { ...s, sketch: sketch || s.sketch, offer: Boolean(sketch && data.offer_upload) };
     const reply = { kind: 'assistant', time: t, text: error ?? data.message, error: Boolean(error), blocks, seen: error ? undefined : action.seen };
     // A backend from before plans existed sends no project_action at all, and cannot change a plan
     if (data && data.project_action === undefined) blocks.push({ type: 'note', text: 'The backend is running older code than this page and cannot change the project. Restart it to plan in the chat.' });
@@ -413,12 +460,15 @@ function step(state, action) {
       if (on.length || off.length) {
         const next = firstOpenStep(s.project, completed);
         const changes = [on.length ? `${stepsAre(on)} ticked.` : '', off.length ? `${stepsAre(off)} unticked.` : ''].filter(Boolean).join(' ');
-        return add(add({ ...s, completed }, reply), {
+        const nextStep = {
           kind: 'assistant', time: t, blocks: [],
           text: next
             ? `${changes} ${stepText(s.project, next)}`
             : `${changes} That was the last step. If the circuit does not do what you expected, tell me what you see and we will debug it.`,
-        });
+        };
+        // A reply that offers to upload the sketch asks its question about the step that
+        // is now open, so that step is written out first and the question comes last
+        return s.offer ? add(add({ ...s, completed }, nextStep), reply) : add(add({ ...s, completed }, reply), nextStep);
       }
     }
     return add(s, reply);

@@ -90,6 +90,27 @@ export default function App() {
   useEffect(() => {
     const pending = state.pending;
     if (!pending) return undefined;
+    // "Upload it for me": the backend compiles the sketch and uploads it to the Arduino
+    if (pending.on === 'upload') {
+      const controller = new AbortController();
+      (async () => {
+        let result;
+        try {
+          const response = await fetch(`${BACKEND}/api/arduino/upload`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: pending.code }), signal: controller.signal,
+          });
+          result = response.ok
+            ? await response.json()
+            : { ok: false, stage: 'find', output: response.status === 404 ? 'The backend is running older code than this page and cannot upload. Restart it.' : `The backend answered with error ${response.status}.` };
+        } catch {
+          if (controller.signal.aborted) return;
+          result = { ok: false, stage: 'find', output: `Could not reach the backend on ${new URL(BACKEND).host}.` };
+        }
+        dispatch({ type: 'upload-result', pending, result });
+      })();
+      return () => controller.abort();
+    }
     if (pending.on === 'ai') {
       const controller = new AbortController();
       // A question waits for a camera reading that shows the bench as it is now. When that

@@ -449,6 +449,11 @@ class Board:
         with self._lock:
             self._scan, self._scan_at = scan, time.monotonic()
 
+    def port(self) -> str | None:
+        """The serial port the sensing breadboard is on, or None: not connected, or the stand-in."""
+        rig = self._rig
+        return None if rig is None or self._simulated else getattr(rig.ser, "port", None)
+
     def raw_scan(self) -> list[dict[str, Any]] | None:
         """The firmware's own lines of the last scan, for looking into a reading that seems wrong."""
         with self._lock:

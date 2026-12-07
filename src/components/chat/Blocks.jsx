@@ -219,6 +219,7 @@ export function Block({ block, state, dispatch }) {
     case 'tiles': return <div className="grid-2">{block.tiles.map((t, i) => <ZoomTile key={i} {...t} />)}</div>;
     case 'decoder': return <Decoder />;
     case 'note': return <p className="note-text"><Rich text={block.text} /></p>;
+    case 'code': return <pre className="sketch" aria-label="Arduino sketch"><code>{block.text}</code></pre>;
     case 'plan': return <PlanCard block={block} state={state} dispatch={dispatch} busy={busy} />;
     case 'chart': return <CurrentChart />;
     case 'diff': return <Diff block={block} dispatch={dispatch} busy={busy} />;

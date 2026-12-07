@@ -140,6 +140,8 @@ in `sensing/`.
 | `POST /api/sensing/power` | `{"on": true}` or `{"on": false}`. 409 when the board refuses, as it does over a shorted rail |
 | `POST /api/sensing/scan` | Measure the parts again. Needs the power off |
 | `GET /api/sensing/scan/raw` | The firmware's own lines of the last scan, for looking into a reading that seems wrong |
+| `GET /api/arduino/status` | Whether a sketch can be uploaded to the student's Arduino from here: `available`, `board`, `port`, and `problem` when it cannot |
+| `POST /api/arduino/upload` | `{"code": sketch}`: compile it and upload it to the student's Arduino. Replies `ok`, `stage` (`find`, `compile`, `upload`) and the tool's `output` |
 
 In normal mode the Board readings card shows these and has the two buttons, and each chat
 question carries the readings as `measurements`, with `context.sensing_available` true, next
@@ -155,6 +157,16 @@ halves. The numbers run against the board's printing (strip 1 is under row 8), a
 side the stand's wiring crosses two pairs of neighbours: rows 2 and 3, and rows 4 and 5. If the
 stand is rewired, the table is the one place to change. The ready-made projects
 (`src/data/projects.js`) sit in rows 1 to 8, and the assistant is told to plan inside them.
+
+**Uploading the sketch.** The student's Arduino stays plugged into the computer the backend runs
+on, and the app can compile and upload to it (`backend/arduino.py`). It uses `arduino-cli`, the
+tool the Arduino IDE brings with it, so the IDE must be installed with support for the board
+(Tools > Board > Boards Manager; an UNO R4 needs "Arduino UNO R4 Boards"). `ARDUINO_CLI` in `.env`
+names the tool if it is somewhere else. The board is whichever one the tool recognises on a port
+that is not the sensing breadboard's. When the upload step comes the assistant returns the sketch
+(`sketch`) and asks whether to upload it or to edit it together first (`offer_upload`); the page
+shows the two as buttons, uploads only on that click, and tells the assistant how it went
+(`context.upload_result`), which ticks the step or explains the compiler's error.
 
 `SENSING_PORT=simulated` swaps in `sensing/standin.py`, which answers the firmware's commands
 for one fixed circuit with made-up numbers, so the card and the chat can be worked on without

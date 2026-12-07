@@ -30,7 +30,7 @@ export const PRESETS = [
       { title: 'Add the 220Ω resistor', detail: 'Put the resistor (red, red, brown) from c4 to c8. It shares row 4 with the LED’s short leg.' },
       { title: 'Wire pin 13 to the LED', detail: 'Run a jumper from Arduino pin 13 to a3, the row of the LED’s long leg.' },
       { title: 'Wire the resistor to GND', detail: 'Run a jumper from a8 to one of the Arduino’s GND pins.' },
-      { title: 'Upload Blink', detail: 'In the Arduino IDE open File > Examples > 01.Basics > Blink, choose the board and port under Tools, and press Upload.' },
+      { title: 'Upload Blink', detail: 'The Blink sketch turns pin 13 on for a second and off for a second. The assistant can upload it to the Arduino for you, or go through the code with you first. To do it by hand: in the Arduino IDE open File > Examples > 01.Basics > Blink, choose the board and port under Tools, and press Upload.' },
       { title: 'Check the blink', detail: 'The LED is on for a second, then off for a second. To change the speed, change both `delay(1000)` values and upload again.' },
     ],
     parts: [
@@ -53,7 +53,7 @@ export const PRESETS = [
       { title: 'Wire the transistor', detail: 'Jumper the emitter’s row to the − rail. Put the 220Ω resistor from the base’s row to c6, and a jumper from a6 to Arduino pin 9.' },
       { title: 'Connect the motor', detail: 'Push the fan onto the motor’s shaft. Put the motor’s red lead in the + rail and its black lead in the collector’s row.' },
       { title: 'Add the diode', detail: 'Put the diode across the motor: its striped end in the + rail, its other end in the collector’s row. It takes the voltage kick when the motor switches off.' },
-      { title: 'Upload and go live', detail: 'Upload a sketch with `pinMode(9, OUTPUT);` in setup and `analogWrite(9, analogRead(A0) / 4);` in loop. Then press the orange button on the stand, or Power on on the Board readings card, so the red LED is lit (live mode).' },
+      { title: 'Upload and go live', detail: 'The sketch has `pinMode(9, OUTPUT);` in setup and `analogWrite(9, analogRead(A0) / 4);` in loop. The assistant can upload it to the Arduino for you, or go through the code with you first. Then press the orange button on the stand, or Power on on the Board readings card, so the red LED is lit (live mode).' },
       { title: 'Turn the knob', detail: 'The fan speeds up as you turn the knob. It needs about a third of the way before it starts. If the Arduino resets when the fan starts, the motor is asking too much of USB power. If the stand switches the rails off by itself, the motor drew more than the board’s 300 mA limit.' },
     ],
     parts: [
@@ -79,7 +79,7 @@ export const PRESETS = [
       { title: 'Go live', detail: 'Press the orange button on the stand, or Power on on the Board readings card, so the red LED is lit (live mode). Your LED lights: current runs from 5V through the resistor and the LED to GND. The resistor holds it to around 10 mA. Without it the LED would burn out.' },
       { title: 'Series: add a resistor', detail: 'Press the orange button and wait for the green LED (edit mode). Move the resistor’s end from j3 to j7, and put the second 220Ω from i7 to i3, so the two are in one line. Go live again: the LED is dimmer, because resistances in series add up (440Ω) and the current halves.' },
       { title: 'Parallel: add an LED', detail: 'Press the orange button and wait for the green LED (edit mode). Take the second resistor out and move the first one’s end back to j3. Now build a second branch: that resistor from the + rail to j6, the second LED’s long leg in h6 and short leg in h7, a jumper from j7 to the − rail. Go live again: both light fully, because each branch gets the whole 5 V. Pull one LED out and the other stays lit.' },
-      { title: 'Let the Arduino switch it', detail: 'Press the orange button and wait for the green LED (edit mode). Take the second LED out. Pull the first resistor’s end out of the + rail and push it into j8, then run a jumper from Arduino pin 13 to h8. Go live again and upload File > Examples > 01.Basics > Blink. The LED blinks: pin 13 now feeds the resistor, switching its 5 V on and off.' },
+      { title: 'Let the Arduino switch it', detail: 'Press the orange button and wait for the green LED (edit mode). Take the second LED out. Pull the first resistor’s end out of the + rail and push it into j8, then run a jumper from Arduino pin 13 to h8. Go live again and upload the Blink sketch: the assistant can do it for you, or use File > Examples > 01.Basics > Blink in the Arduino IDE. The LED blinks: pin 13 now feeds the resistor, switching its 5 V on and off.' },
     ],
     parts: [
       ARDUINO, BREADBOARD,
