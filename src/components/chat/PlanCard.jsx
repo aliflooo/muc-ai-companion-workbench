@@ -23,7 +23,7 @@ export function PlanCard({ block, state, dispatch, busy }) {
           {plan.parts.map((part, i) => <li key={i}><code>{part.need} ×</code><span>{part.name}{part.note && <i> · {part.note}</i>}</span></li>)}
         </ul>
       </>}
-      {plan.source === 'assistant' && <p className="plan-caution">Written by the assistant, and not checked by anything else. Read it through before you wire, and keep the USB cable unplugged while you do.</p>}
+      {plan.source === 'assistant' && <p className="plan-caution">Written by the assistant, and not checked by anything else. Read it through before you wire, and wire only while the stand’s green LED is lit.</p>}
       <div className="plan-foot">
         {current && state.scene === 'plan' && <>
           <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => dispatch({ type: 'start-build' })}>Start building</button>
