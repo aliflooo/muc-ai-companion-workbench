@@ -7,6 +7,7 @@ import { LiveCamera } from './LiveCamera.jsx';
 import { Parts } from './Parts.jsx';
 import { liveParts, mockParts } from './partsData.js';
 import { useLiveReading, useLiveStatus } from './useLiveCamera.js';
+import { useSensing } from './useSensing.js';
 
 // Keep the camera visible throughout the lab, regardless of the internal phase.
 export function ContextPanel({ state }) {
@@ -20,6 +21,7 @@ export function ContextPanel({ state }) {
   // Outside the mock demo the camera is the real one, and the parts are what its scanner reads
   const status = useLiveStatus(!MOCK_MODE);
   const vision = useLiveReading(!MOCK_MODE && status.reading);
+  const sensing = useSensing(!MOCK_MODE);
   return (
     <aside className="panel camera-panel" aria-label="Camera, board readings and parts" ref={ref}>
       <div className="panel-body scroll">
@@ -27,7 +29,7 @@ export function ContextPanel({ state }) {
           <div className="section-head"><h2>Overhead camera</h2></div>
           {MOCK_MODE ? <><CameraView {...frame} live={false} flash={state.highlight} /><p className="camera-preview-note">Simulated preview. Live camera integration in progress.</p></> : <LiveCamera status={status} />}
         </section>
-        <BoardReadings />
+        <BoardReadings sensing={MOCK_MODE ? undefined : sensing} />
         <Parts {...(MOCK_MODE ? mockParts(state) : liveParts(vision, state.project))} />
       </div>
     </aside>

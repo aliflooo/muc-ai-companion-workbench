@@ -12,3 +12,6 @@ numpy>=1.26
 opencv-python==5.0.0.93
 scikit-image>=0.22
 scipy>=1.11
+
+# Sensing breadboard (sensing/): the serial line to its Arduino Mega.
+pyserial>=3.5

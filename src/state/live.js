@@ -63,32 +63,43 @@ export function liveRequest(state, message, debugging = false) {
     completed_steps: building ? completed : [],
     materials: project ? { required: project.parts.map(({ name, kind, need, note }) => ({ name, kind, quantity: need, note })) } : {},
     vision: {}, measurements: {},
-    context: { phase: PHASES[scene], project_goal: project?.goal, simulated: false, camera_available: false },
+    context: { phase: PHASES[scene], project_goal: project?.goal, simulated: false, camera_available: false, sensing_available: false },
     history: history(state.messages),
   };
 }
 
-/**
- * The request with the bench camera's latest reading as `vision`, when the live view has one.
- * The reading comes from a photo some seconds old, so its age goes along in the context.
- * Without a reading (camera off, or no board in sight) the question goes as it is.
- */
-export async function withLiveReading(request, signal) {
+/** What the backend answers at `path`, or null when it has nothing there or is down. */
+async function latest(path, signal) {
   try {
-    const response = await fetch(`${BACKEND}/api/vision/live/reading`, { signal });
-    if (!response.ok) return request;
-    const { vision, age_seconds: age } = await response.json();
-    return { ...request, vision, context: { ...request.context, camera_available: true, vision_age_seconds: Math.round(age) } };
+    const response = await fetch(`${BACKEND}${path}`, { signal });
+    return response.ok ? await response.json() : null;
   } catch {
-    return request; // if the backend is down, the question itself will say so
+    return null; // if the backend is down, the question itself will say so
   }
 }
 
-/** What to say on a reply about the reading its question carried. */
+/**
+ * The request with what the bench senses now: the camera's latest reading as `vision`, when
+ * the live view has one, and the sensing breadboard's readings as `measurements`, when it
+ * is connected. The camera's reading comes from a photo some seconds old, so its age goes
+ * along in the context. With the power off the board measures its parts afresh for the
+ * question, which takes a few seconds. Without either, the question goes as it is.
+ */
+export async function withLiveReading(request, signal) {
+  const [camera, board] = await Promise.all([latest('/api/vision/live/reading', signal), latest('/api/sensing/reading', signal)]);
+  let sent = request;
+  if (camera) sent = { ...sent, vision: camera.vision, context: { ...sent.context, camera_available: true, vision_age_seconds: Math.round(camera.age_seconds) } };
+  if (board) sent = { ...sent, measurements: board.measurements, context: { ...sent.context, sensing_available: true } };
+  return sent;
+}
+
+/** What to say on a reply about the readings its question carried. */
 export function readingSent(request) {
-  if (!request.context.camera_available) return 'No bench reading sent';
   const parts = request.vision.parts?.length ?? 0;
-  return `Bench reading sent: ${parts} part${parts === 1 ? '' : 's'}, photo ${request.context.vision_age_seconds} s old`;
+  const camera = request.context.camera_available
+    ? `Bench reading sent: ${parts} part${parts === 1 ? '' : 's'}, photo ${request.context.vision_age_seconds} s old`
+    : 'No bench reading sent';
+  return request.context.sensing_available ? `${camera} · board readings, power ${request.measurements.power}` : camera;
 }
 
 // ---------------------------------------------------------------- projects

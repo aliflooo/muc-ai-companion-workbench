@@ -141,8 +141,14 @@ code { color: var(--accent-text); }
 .readings-table th { color: var(--text-2); font-weight: 500; }
 .readings-table thead { border-bottom: 1px solid var(--border); }
 .readings-table tbody tr + tr { border-top: 1px solid var(--soft); }
-.readings-table td:last-child { width: 22px; padding-right: 5px; text-align: right; color: var(--ok); font-weight: 700; }
-.readings-table td.bad { color: var(--err); }
+.readings-table th:first-child { width: 22%; }
+.readings-state { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.5; }
+.readings-state .tag-dot { margin-top: 6px; }
+.readings-controls { display: flex; align-items: center; gap: 6px; }
+.readings-error { margin: 0; color: var(--err); font-size: 12px; line-height: 1.5; }
+.readings-parts { display: flex; flex-direction: column; gap: 5px; }
+.readings-parts > small { font-size: 12px; color: var(--text-2); }
+.readings-parts ul { margin: 0; padding-left: 16px; font-size: 12px; line-height: 1.5; }
 .parts { gap: 6px; }
 .parts > small { margin-top: 2px; font-size: 12px; color: var(--text-2); }
 .parts > small.alert { color: var(--err); }

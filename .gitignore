@@ -24,3 +24,10 @@ Thumbs.db
 .venv/
 __pycache__/
 *.py[cod]
+
+# Sensing breadboard: what its double-click scripts write
+sensing/full_run_output.json
+sensing/full_run_log.txt
+sensing/selftest_output.txt
+sensing/upload_log.txt
+sensing/bin/

@@ -84,8 +84,8 @@ while nothing does, so the drawing can be ten to twenty seconds behind the video
 the scanner run only while a page is open, and stop ten seconds after the last one closes.
 
 Under the camera are the two cards of the first prototype. **Board readings** (`BoardReadings.jsx`)
-lists volts, milliamps and milliwatts for rows 1 to 8; nothing measures the board yet, so every
-value is a dash in both modes. **Parts** (`Parts.jsx`, `partsData.js`) shows what needs attention,
+shows what the sensing breadboard measures in rows 1 to 8 (see "Sensing breadboard" below); in
+mock mode, and with no board connected, every value is a dash. **Parts** (`Parts.jsx`, `partsData.js`) shows what needs attention,
 the project's parts as need / have, and the extras. In normal mode its numbers come from the live
 reading: every part of a kind the scanner sees, on the board or on the desk, counted against what
 the session's project needs (see "Projects" below). The scanner tells kinds apart, not resistor
@@ -107,6 +107,48 @@ it just before `POST /api/assist` and sends it as `vision`, with `context.camera
 and the photo's age as `context.vision_age_seconds` (`withLiveReading` in `src/state/live.js`).
 The reply's header says what was sent. With no reading (camera off, or no board in sight) the
 question goes with an empty `vision`, as before. Mock mode sends no reading.
+
+## Sensing breadboard
+
+`sensing/` holds the sensing breadboard's own program: the sketch for its Arduino Mega
+(`sensing_breadboard_mux/`), the Python client that talks to it (`host/sbb.py`) and scripts
+to upload and test it. `sensing/README.md` describes them and the serial commands. The board
+is wired under rows 1 to 8 and one pair of rails, and has two modes:
+
+- **Power off** (the firmware's edit mode): the rails are cut, and a scan measures between
+  every pair of its 18 test points. It finds each resistor with its value, each LED or diode
+  with its direction, each capacitor and each jumper wire.
+- **Power on** (live mode): the rails are powered, and it reads the voltage on each of the 16
+  strips, the rail voltage and the current. It trips back to power off over 300 mA.
+
+`backend/sensing.py` keeps one connection to the Mega and asks for its state twice a second
+while a page is open. It finds the Mega by its USB id; name the port as `SENSING_PORT` in
+`.env` (for example `SENSING_PORT=COM4`) if it does not. The connection stays open while the
+backend runs, because opening the port resets the Mega and cuts the power to the circuit. So
+stop the backend before using the Serial Monitor, uploading the sketch or running the scripts
+in `sensing/`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /api/sensing/status` | What the card shows: power on or off, rail volts, milliamps and milliwatts, the voltage of each row's two halves, and the parts last measured |
+| `GET /api/sensing/reading` | The readings to pass as `measurements` to `POST /api/assist`. With the power off the parts are measured afresh first, which takes a few seconds |
+| `POST /api/sensing/power` | `{"on": true}` or `{"on": false}`. 409 when the board refuses, as it does over a shorted rail |
+| `POST /api/sensing/scan` | Measure the parts again. Needs the power off |
+
+In normal mode the Board readings card shows these and has the two buttons, and each chat
+question carries the readings as `measurements`, with `context.sensing_available` true, next
+to the camera's reading. The reply's header says so. `SYSTEM_PROMPT` tells the assistant what
+the readings establish: a resistor's value and an LED's direction with the power off, and
+voltages and current with it on.
+
+The firmware names a strip by row and side, such as `3L`. The backend calls it by the
+camera's name for the same holes, `row 3 a-e`, taking L as a-e and R as f-j (`SIDES` in
+`backend/sensing.py`). The ready-made projects sit in rows 10 and up, which the board does
+not measure.
+
+`SENSING_PORT=simulated` swaps in `sensing/standin.py`, which answers the firmware's commands
+for one fixed circuit with made-up numbers, so the card and the chat can be worked on without
+the board. The card and every reading then say "simulated".
 
 ## Projects
 
@@ -173,8 +215,9 @@ or mark a check as **Wrong call**.
 
 ```
 .devcontainer/          Dev container (Node 22, npm ci, ports 5173/4173)
-backend/                FastAPI backend: Claude chat and photo analysis (main.py), scanner bridge (scanner.py), live view (live_view.py)
+backend/                FastAPI backend: Claude chat and photo analysis (main.py), scanner bridge (scanner.py), live view (live_view.py), sensing breadboard (sensing.py)
 vision/                 Breadboard scanner (Python, OpenCV); see "Breadboard scanner" above
+sensing/                Sensing breadboard: Mega sketch, Python client and test scripts; see "Sensing breadboard" above
 public/camera/          Stand-in overhead camera frames (SVG)
 src/
   main.jsx              Entry: fonts, styles, <App />

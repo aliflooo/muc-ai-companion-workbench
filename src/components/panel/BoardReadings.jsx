@@ -1,33 +1,61 @@
 const ROWS = 8;
 const NONE = '—';
+const DOTS = { good: 'var(--dot-green)', live: 'var(--accent)', busy: 'var(--dot-yellow)', bad: 'var(--dot-red)' };
+
+const shown = (value, digits) => (value === null || value === undefined ? NONE : value.toFixed(digits));
+const ago = seconds => (seconds < 90 ? `${seconds} s ago` : `${Math.round(seconds / 60)} min ago`);
 
 /**
- * Voltage, current and power for each breadboard row, as in the first prototype.
+ * What the sensing breadboard reads in rows 1 to 8, in the card of the first prototype.
  *
- * Nothing measures the board yet, so every value is left blank. `readings` is there for
- * when something does: { total: [V, mA, mW], rows: { 1: [V, mA, mW, 'ok' | 'bad'], … } }.
+ * `sensing` is useSensing's answer. With the power on the card shows the rail's voltage,
+ * current and power, and the voltage of each row's two halves. The board measures one
+ * current, the rails', so there is none per row. With the power off the rails are cut and
+ * those are dashes; the list below then says which parts and wires the board measured.
+ *
+ * Without `sensing` (the mock demo) every value is a dash and there are no buttons.
  */
-export function BoardReadings({ readings }) {
-  const [volts, milliamps, milliwatts] = readings?.total ?? [NONE, NONE, NONE];
+export function BoardReadings({ sensing }) {
+  const board = sensing?.board;
+  const on = board?.power === 'on';
+  const parts = board?.parts;
   return (
-    <section className="section" aria-labelledby="rows-title">
-      <div className="section-head"><h2 id="rows-title">Board readings</h2><span>Rows 1–{ROWS}</span></div>
+    <section className="section readings" aria-labelledby="rows-title">
+      <div className="section-head"><h2 id="rows-title">Board readings</h2><span>{board?.simulated ? 'Simulated · ' : ''}Rows 1–{ROWS}</span></div>
+      {board && <p className="readings-state"><span className="tag-dot" style={{ background: DOTS[board.tone] }} />{board.message}</p>}
+      {board?.connected && (
+        <div className="readings-controls">
+          <button type="button" className="btn btn-sm" disabled={Boolean(sensing.busy)} onClick={() => sensing.power(!on)}>
+            {sensing.busy === 'power' ? 'Switching…' : on ? 'Power off' : 'Power on'}
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" disabled={on || Boolean(sensing.busy) || board.scanning}
+            title={on ? 'Parts are measured with the power off' : 'Measure the parts in rows 1 to 8 again'} onClick={sensing.scan}>
+            {sensing.busy === 'scan' || board.scanning ? 'Measuring…' : 'Measure parts'}
+          </button>
+        </div>
+      )}
+      {sensing?.error && <p className="readings-error" role="alert">{sensing.error}</p>}
       <div className="readings-summary">
-        <span><strong>{volts}</strong> V</span><span><strong>{milliamps}</strong> mA</span><span><strong>{milliwatts}</strong> mW</span>
+        <span><strong>{shown(board?.rail_v, 2)}</strong> V</span><span><strong>{shown(board?.current_ma, 1)}</strong> mA</span><span><strong>{shown(board?.power_mw, 1)}</strong> mW</span>
       </div>
-      <table className="readings-table" aria-label={readings ? 'Breadboard readings' : 'Breadboard readings: none yet'}>
-        <thead><tr><th scope="col">Row</th><th scope="col">V</th><th scope="col">mA</th><th scope="col">mW</th><th scope="col"><span className="sr-only">Status</span></th></tr></thead>
+      <table className="readings-table" aria-label={board?.rows ? 'Voltage of each breadboard row' : 'Voltage of each breadboard row: none yet'}>
+        <thead><tr><th scope="col">Row</th><th scope="col">a–e (V)</th><th scope="col">f–j (V)</th></tr></thead>
         <tbody>{Array.from({ length: ROWS }, (_, index) => {
           const row = index + 1;
-          const [v, ma, mw, status] = readings?.rows?.[row] ?? [NONE, NONE, NONE, ''];
-          return (
-            <tr key={row}>
-              <th scope="row">{row}</th><td>{v}</td><td>{ma}</td><td>{mw}</td>
-              <td className={status === 'bad' ? 'bad' : ''} aria-label={status === 'bad' ? 'Check reading' : status === 'ok' ? 'Verified' : undefined}>{status === 'bad' ? '!' : status === 'ok' ? '✓' : ''}</td>
-            </tr>
-          );
+          const [left, right] = board?.rows?.[row] ?? [null, null];
+          return <tr key={row}><th scope="row">{row}</th><td>{shown(left, 2)}</td><td>{shown(right, 2)}</td></tr>;
         })}</tbody>
       </table>
+      {parts && (
+        <div className="readings-parts">
+          <small>Measured with the power off · {ago(parts.age_seconds)}</small>
+          {parts.rail_short && <p className="readings-error">The + and − rails are shorted together.</p>}
+          {parts.lines.length > 0
+            ? <ul>{parts.lines.map(line => <li key={line}>{line}</li>)}</ul>
+            : <p className="empty-note">Nothing is plugged into rows 1 to {ROWS}.</p>}
+          {parts.not_measured.length > 0 && <p className="empty-note">Not measured, driven from outside: {parts.not_measured.join(', ')}</p>}
+        </div>
+      )}
     </section>
   );
 }
