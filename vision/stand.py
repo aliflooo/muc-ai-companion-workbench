@@ -15,6 +15,9 @@ Measured on the photo of 2026-12-07 with the sensing breadboard's wiring in plac
 - The hole the stand's cables come up through lies between the board and the Arduino.
 - Three wires run from the Arduino's RESET, 5V and GND into that hole, and a red and black
   pair comes out of it and into the last hole of each row of the rail beside column j.
+- Since later that day a black and a red wire lie straight across the board's far end, at
+  rows 25.5 and 26.5, from that rail to the one beside column a, so both pairs of rails are
+  powered.
 """
 import cv2
 import numpy as np
@@ -30,12 +33,13 @@ STATUS = ((-10.0, 22.5), (-0.5, 45.0))      # the LEDs, the button and the glow 
 CABLE_HOLE = ((11.8, 18.9), (17.7, 22.1))
 PAIR_END = ((26.5, 12.8), (31.0, 16.6))     # where the red and black pair is plugged into the rail: its tips are
                                             # traced apart from its sleeve, 8 mm on
+RAIL_LINK = ((24.8, -5.2), (27.9, 16.2))    # the two wires across the board that join the rails of its two sides
 OWN_REACH_MM = 3.0                          # a wire this near the cable hole, or the stand's other wiring, belongs to it
 # Where the stand's own wires are plugged in. A wire end read there is taken for one of them:
-# the rail's whole last group of five, because a connector's hole is read a hole or two out.
+# each rail's whole last group of five, because a connector's hole is read a hole or two out.
 # So are the sockets either side of the Arduino's three.
 OWN_SOCKETS = {"IOREF", "RESET", "3V3", "5V", "GND1", "GND2"}
-OWN_HOLES = {f"J{sign}{n}" for sign in "+-" for n in range(21, 26)}
+OWN_HOLES = {f"{side}{sign}{n}" for side in "AJ" for sign in "+-" for n in range(21, 26)}
 
 _ACROSS = {letter: i + (2 if i >= 5 else 0) for i, letter in enumerate(bb.COLS)}  # the centre gap is three pitches
 
@@ -77,18 +81,21 @@ class Fixtures:
     def own_wiring(self, parts, objects, fittings):
         """Sort out the stand's own wiring. Returns (the parts that are not, mask of what is).
 
-        The stand's wires all lead to the cable hole. Starting there, and where its red and
-        black pair is plugged into the rail, whatever touches what is already known to be the
+        The stand's wires all lead to the cable hole, but for the two that join the rails
+        across the board. Starting at the hole, where its red and black pair is plugged into
+        the rail, and where those two lie, whatever touches what is already known to be the
         stand's is the stand's too: a wide object (wires lying side
         by side make one, and so does the hole with the sleeved pair coming out of it), then
         a wire or cable that reaches it. A wire with an end plugged in somewhere of the
         student's is never the stand's, whatever it touches: a jumper lying across the hole
         has such an end; the stand's red and black pair, with both ends in the rail's last
         holes, has none. The clamps over the board's ends are fittings of another kind and
-        pass nothing on.
+        pass nothing on. Whatever is read lying wholly where the two rail wires lie is one
+        of them, whichever holes its ends were read in.
         """
         h, w = self.shape
-        own = self._at_hole | self.zone(PAIR_END)
+        rail_link = self.zone(RAIL_LINK)
+        own = self._at_hole | self.zone(PAIR_END) | rail_link
         count, labels = cv2.connectedComponents(((objects > 0) & (fittings == 0)).astype(np.uint8), connectivity=8)
         reach = int(round(OWN_REACH_MM * MM))
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * reach + 1, 2 * reach + 1))
@@ -118,10 +125,23 @@ class Fixtures:
                     grew = True
         # The pair's bare tips in the rail can pass for a small part plugged in there
         pair_end = self.zone(PAIR_END)
+
+        def within(zone, xy):
+            return zone[min(h - 1, max(0, int(xy[1]))), min(w - 1, max(0, int(xy[0])))] > 0
+
         for part in parts:
+            if any(part is other for other in taken):
+                continue
+            # What lies wholly where the rail wires lie: its path if it has one, and its ends
+            seen = [] if part.path is None else [tuple(p) for p in part.path]
+            seen += [pin.hole.xy for pin in part.pins if pin.hole is not None and pin.hole.xy is not None]
+            seen += [pin.tip for pin in part.pins if pin.tip is not None]
+            if seen and all(within(rail_link, xy) for xy in seen):
+                taken.append(part)
+                continue
             if part.kind in ("wire", "cable") or not part.pins:
                 continue
             if all(pin.hole is not None and pin.hole.label in OWN_HOLES and pin.hole.xy is not None
-                   and pair_end[min(h - 1, int(pin.hole.xy[1])), min(w - 1, int(pin.hole.xy[0]))] for pin in part.pins):
+                   and within(pair_end, pin.hole.xy) for pin in part.pins):
                 taken.append(part)
         return [part for part in parts if not any(part is other for other in taken)], own
