@@ -47,6 +47,12 @@ LEAK_FLOOR_UA = 1.0     # a one-way trickle below this is not reported: the empt
 # conduct to all fifteen others at 12 megohm or more. So a weak-range current below this
 # counts as none. The price: a resistor above about 4 megohm is not seen.
 OWN_LEAK_UA = 1.0
+# A strip with a wire to something outside the sensed rows, such as an Arduino pin that is not
+# driving, loses a few microamps there whatever it is measured against. It then seems to
+# conduct weakly to every other test point (a jumper from D8 to b5 gave thirty such lines,
+# 2026-12-07). No part does that, so a strip with weak readings to this many others is
+# reported as wired to the outside and its weak readings are dropped.
+OUTSIDE_AT = 4
 # The same two test points of the empty board now and then time as a capacitor of 1.0 nF
 # (1 scan in 15). Up to this much between them is the board's own wiring, not a part.
 STRAY_PAIR = frozenset(("8R", "P+"))
@@ -146,14 +152,93 @@ def _without_own_leakage(line: dict[str, Any]) -> dict[str, Any]:
     return line
 
 
-def _scan(rig: Any) -> dict[str, Any]:
-    """A scan as sbb names it, from the firmware's lines with the board's own leakage taken out.
+def _is_pair(line: dict[str, Any]) -> bool:
+    return "a" in line and "f" in line
 
-    sbb's own Rig.scan() names the parts from the lines as they come. Taking the leakage out
-    first lets it see an LED as an LED (not as something conducting both ways) and drop the
-    path through an LED and its resistor as the two parts it is made of.
+
+def _weak(line: dict[str, Any]) -> bool:
+    """Whether a measured pair shows only what a leak shows: microamps on the weak range, or a
+    trace of capacitance, and nothing on the strong range that a real part would pass."""
+    sbb = _sbb()
+    ways = (line["f"], line["r"])
+    if any(way.get("g") == "l" and way.get("i", 0.0) >= sbb.LO_MIN_UA for way in ways):
+        return False
+    return (0 < line.get("c_nf", 0) < STRAY_BELOW_NF
+            or any(way.get("g") == "h" and way.get("i", 0.0) >= sbb.HI_MIN_UA for way in ways))
+
+
+def _wired_outside(lines: list[dict[str, Any]]) -> set[str]:
+    """The strips that read weakly against so many test points that it is no part: something
+    outside the sensed rows is draining them. The worst strip is taken first and its pairs set
+    aside before the rest are counted, so the empty strips it was measured against are not
+    taken for more of the same."""
+    pairs = [(line["a"], line["b"]) for line in lines if _is_pair(line) and _weak(line)]
+    outside: set[str] = set()
+    while True:
+        others: dict[str, set[str]] = {}
+        for a, b in pairs:
+            if a not in outside and b not in outside:
+                others.setdefault(a, set()).add(b)
+                others.setdefault(b, set()).add(a)
+        strips = {point: seen for point, seen in others.items() if not point.startswith("P")}
+        worst = max(strips, key=lambda point: len(strips[point]), default=None)
+        if worst is None or len(strips[worst]) < OUTSIDE_AT:
+            return outside
+        outside.add(worst)
+
+
+def _without_outside(line: dict[str, Any], outside: set[str]) -> dict[str, Any]:
+    """One line of the scan with what a strip wired to the outside adds to it taken out: every
+    weak-range current and a trace of capacitance. What the strong range measured stays, so
+    the parts on such a strip are still named."""
+    if not _is_pair(line) or not {line["a"], line["b"]} & outside:
+        return line
+    line = dict(line)
+    for way in ("f", "r"):
+        if line[way].get("g") == "h":
+            line[way] = {**line[way], "i": 0.0}
+    if line.get("c_nf", 0) < STRAY_BELOW_NF:
+        line.pop("c_nf", None)
+    return line
+
+
+def _outside_groups(outside: set[str], scan: dict[str, Any]) -> list[list[str]]:
+    """The strips wired to the outside, those joined by a part or a wire together: the drain is
+    seen on each of them, and the wire may leave from any one."""
+    order = _sbb().TP
+    group = {point: {point} for point in outside}
+    for pair in scan["pairs"]:
+        a, b = pair["a"], pair["b"]
+        if pair["type"] != "open" and a in group and b in group and group[a] is not group[b]:
+            group[a] |= group[b]
+            for point in group[b]:
+                group[point] = group[a]
+    seen = {id(members): sorted(members, key=order.index) for members in group.values()}
+    return sorted(seen.values(), key=lambda members: order.index(members[0]))
+
+
+def _scan(rig: Any) -> dict[str, Any]:
+    """A scan as sbb names it, from the firmware's lines with what is not a part taken out:
+    the board's own leakage, and the drain of a strip that is wired to something outside.
+
+    sbb's own Rig.scan() names the parts from the lines as they come. Taking these out first
+    lets it see an LED as an LED (not as something conducting both ways) and drop the path
+    through an LED and its resistor as the two parts it is made of. `outside` is added to
+    the scan: the strips wired to the outside, in groups. `raw` is the firmware's own lines.
     """
-    return _sbb().parse_scan([_without_own_leakage(line) for line in rig.cmd("SCAN", multi=True)])
+    raw = rig.cmd("SCAN", multi=True)
+    lines = [_without_own_leakage(line) for line in raw]
+    outside = _wired_outside(lines)
+    scan = _sbb().parse_scan([_without_outside(line, outside) for line in lines])
+    scan["outside"], scan["raw"] = _outside_groups(outside, scan), raw
+    return scan
+
+
+def describe_outside(group: list[str]) -> str:
+    """One group of strips wired to the outside in a line, for the readings card."""
+    names = [net(point) for point in group]
+    where = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
+    return f"A wire leaves rows 1 to 8 from {where}, to an Arduino pin or the like"
 
 
 def _real_parts(scan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -353,6 +438,11 @@ class Board:
         with self._lock:
             self._scan, self._scan_at = scan, time.monotonic()
 
+    def raw_scan(self) -> list[dict[str, Any]] | None:
+        """The firmware's own lines of the last scan, for looking into a reading that seems wrong."""
+        with self._lock:
+            return None if self._scan is None else self._scan.get("raw")
+
     def scan(self) -> None:
         """Measure the parts again now, as the card's button asks."""
         self._watch()
@@ -424,7 +514,8 @@ class Board:
                 wires = [" to ".join(net(point) for point in group) for group in scan["nets"]]
                 card["parts"] = {
                     "age_seconds": round(now - self._scan_at),
-                    "lines": [describe(part) for part in _real_parts(scan)] + [f"Wire: {wire}" for wire in wires],
+                    "lines": ([describe(part) for part in _real_parts(scan)] + [f"Wire: {wire}" for wire in wires]
+                              + [describe_outside(group) for group in scan.get("outside", [])]),
                     "rail_short": bool(scan["rail_short"]),
                     "not_measured": [net(point) for point in scan["skipped"]],
                 }
@@ -484,6 +575,7 @@ class Board:
                     "taken_with_power": "off", "age_seconds": round(now - self._scan_at),
                     "measured_parts": [_named(part) for part in _real_parts(scan)],
                     "joined_by_wire": [[net(point) for point in group] for group in summary["jumpered_strips"]],
+                    "wired_to_outside": [[net(point) for point in group] for group in scan.get("outside", [])],
                     "rail_short": summary["rail_short"],
                     "not_measured_driven_from_outside": [net(point) for point in summary["strips_driven_externally"]],
                     "limits": summary["limits"],

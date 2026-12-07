@@ -423,7 +423,14 @@ electrically, so unlike the camera it does establish what is connected:
   what was measured between those nets with the power off: measured_parts (a
   resistor with ohm as measured and nominal as the nearest standard value; a
   diode or LED with its anode and cathode nets and vf_mv; a capacitor with nf),
-  joined_by_wire (nets a jumper joins) and rail_short. Take a resistor's value
+  joined_by_wire (nets a jumper joins), wired_to_outside and rail_short.
+  wired_to_outside lists groups of nets from which a wire leaves rows 1 to 8,
+  to an Arduino pin that is not driving or the like. The board cannot tell which
+  net of a group the wire is in, nor which pin it goes to: the camera can. So a
+  step that runs a jumper from an Arduino pin to a row is supported by that
+  row's net being listed here. A wire to a pin that is driving, or to 5V or
+  GND, may show under not_measured_driven_from_outside instead, or not at all,
+  so a net missing here is not proof that no wire is there. Take a resistor's value
   and an LED's direction from here, never from the camera. Values are within
   about 10 %, two parts in parallel read as one, and chips are not identified.
   Compare parts_scan with the plan and name what differs: a wrong value, an LED
@@ -748,3 +755,13 @@ def sensing_power(request: PowerRequest) -> dict[str, Any]:
 def sensing_scan() -> dict[str, Any]:
     """Measure the parts in rows 1 to 8 again. Needs the power off (409 otherwise)."""
     return ask_board(sensing.board.scan)
+
+
+@app.get("/api/sensing/scan/raw")
+def sensing_scan_raw() -> dict[str, Any]:
+    """The firmware's own lines of the last scan, with its strip names (3L) and currents as
+    measured. For looking into a reading that seems wrong; the page does not use it."""
+    lines = sensing.board.raw_scan()
+    if lines is None:
+        raise HTTPException(status_code=404, detail="No scan has been made yet.")
+    return {"lines": lines}
