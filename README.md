@@ -167,6 +167,13 @@ that is not the sensing breadboard's. When the upload step comes the assistant r
 (`sketch`) and asks whether to upload it or to edit it together first (`offer_upload`); the page
 shows the two as buttons, uploads only on that click, and tells the assistant how it went
 (`context.upload_result`), which ticks the step or explains the compiler's error.
+In edit mode the stand holds the Arduino in reset, so the backend has the sensing breadboard let
+it go for the upload and hold it again after; the sketch starts once the stand is in live mode.
+
+**Ground goes to the − rail.** A jumper from a row straight to one of the Arduino's GND pins goes
+around the stand's switch. The circuit then stays grounded in edit mode, the sensing breadboard
+finds every row held low, and it measures nothing. The card and the assistant say so
+(`cannot_measure`), the assistant plans ground to a − rail, and the ready-made projects do too.
 
 `SENSING_PORT=simulated` swaps in `sensing/standin.py`, which answers the firmware's commands
 for one fixed circuit with made-up numbers, so the card and the chat can be worked on without

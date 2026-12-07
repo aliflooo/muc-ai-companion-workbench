@@ -137,6 +137,12 @@ def upload(code: str) -> dict[str, Any]:
     tool = _tool()
     if not _uploading.acquire(blocking=False):
         return {**result, "stage": "upload", "output": "Another upload is still running."}
+    # In edit mode the stand holds the Arduino in reset, and an Arduino in reset takes no
+    # upload. It is let go for the upload and held again after, so the sketch starts to run
+    # when the student goes to live mode, as the stand means it to.
+    held = sensing.board.holds_arduino() and sensing.board.hold_arduino(False)
+    if held:
+        time.sleep(1.0)   # the Arduino starts up again before the tool looks for it
     try:
         with tempfile.TemporaryDirectory(prefix="workbench-arduino-") as work:
             sketch, build = Path(work) / SKETCH_NAME, Path(work) / "build"
@@ -154,5 +160,7 @@ def upload(code: str) -> dict[str, Any]:
                 return {**result, "stage": "upload", "output": "The upload took too long and was stopped."}
             return {**result, "ok": sent.returncode == 0, "stage": "upload", "output": _said(sent)}
     finally:
+        if held:
+            sensing.board.hold_arduino(True)
         _uploading.release()
         _status = None   # the port can change name while a board restarts after an upload

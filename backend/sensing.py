@@ -91,6 +91,30 @@ def board_row(test_point: str) -> int:
     """The row printed on the breadboard that one of the firmware's strips ('3L') is under."""
     return ROW_UNDER[test_point[-1]][int(test_point[:-1])]
 
+# A jumper from a row straight to one of the Arduino's GND pins goes around the stand's switch,
+# and the firmware then finds every row held low and measures none (seen on the board,
+# 2026-12-07: all sixteen with the jumper in c3, none with it out). Why one grounded row
+# takes the other fifteen with it is not known. When this many rows are held, the card and
+# the assistant are told what it means instead of being given the list.
+BLIND_FROM = 12
+BLIND = {
+    "l": ("Every row reads as held low from outside, so nothing in rows 1 to 8 can be measured. A jumper from a row "
+          "straight to one of the Arduino's GND pins does this, because it goes around the stand's switch. "
+          "Put that end in a - rail instead."),
+    "h": ("Every row reads as held high from outside, so nothing in rows 1 to 8 can be measured. A jumper from a row "
+          "straight to one of the Arduino's power pins does this, because it goes around the stand's switch. "
+          "Put that end in a + rail instead."),
+}
+
+
+def blind(scan: dict[str, Any]) -> str | None:
+    """Why the scan measured nothing, when nearly every row was held from outside. None otherwise."""
+    held = [level for level in scan.get("bias", "") if level != "f"]
+    if len(held) < BLIND_FROM:
+        return None
+    return BLIND["h" if held.count("h") > held.count("l") else "l"]
+
+
 REFUSALS = {
     "rail_short": "Power stays off: the + and - rails are shorted together. Look for a wire or part joining them.",
     "over_current": "Power went off again at once: the circuit drew more current than the limit allows.",
@@ -454,6 +478,25 @@ class Board:
         rig = self._rig
         return None if rig is None or self._simulated else getattr(rig.ser, "port", None)
 
+    def hold_arduino(self, hold: bool) -> bool:
+        """Hold the student's Arduino in reset, or let it run. The stand holds it for as long as
+        the power is off, and an Arduino held in reset takes no upload. Returns whether the
+        board was told: False without a board, or when it did not take the command."""
+        rig = self._rig
+        if rig is None:
+            return False
+        try:
+            with self._line:
+                reply = rig.cmd("DUT HOLD" if hold else "DUT RELEASE")[0]
+        except (OSError, ValueError, TimeoutError, KeyError, IndexError, TypeError):
+            return False
+        return reply.get("dut") == ("held" if hold else "run")
+
+    def holds_arduino(self) -> bool:
+        """Whether the stand is holding the student's Arduino in reset, as last read."""
+        with self._lock:
+            return bool(self._status) and self._status.get("dut") == "held"
+
     def raw_scan(self) -> list[dict[str, Any]] | None:
         """The firmware's own lines of the last scan, for looking into a reading that seems wrong."""
         with self._lock:
@@ -528,12 +571,14 @@ class Board:
             }
             if scan:
                 wires = [" to ".join(net(point) for point in group) for group in scan["nets"]]
+                cannot = blind(scan)
                 card["parts"] = {
                     "age_seconds": round(now - self._scan_at),
                     "lines": ([describe(part) for part in _real_parts(scan)] + [f"Wire: {wire}" for wire in wires]
                               + [describe_outside(group) for group in scan.get("outside", [])]),
                     "rail_short": bool(scan["rail_short"]),
-                    "not_measured": [net(point) for point in scan["skipped"]],
+                    "not_measured": [] if cannot else [net(point) for point in scan["skipped"]],
+                    "cannot_measure": cannot,
                 }
             return card
 
@@ -596,6 +641,8 @@ class Board:
                     "not_measured_driven_from_outside": [net(point) for point in summary["strips_driven_externally"]],
                     "limits": summary["limits"],
                 }
+                if blind(scan):
+                    out["parts_scan"]["cannot_measure"] = blind(scan)
             return out
 
 

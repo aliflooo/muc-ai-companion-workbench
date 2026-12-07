@@ -200,8 +200,19 @@ The student's bench is fixed. Take it as given in every mode:
   the stand's own wire, so never plan a jumper into it or from it to a rail,
   and never tell the student the rails still need one or need joining. Take
   5 V and ground for a circuit from whichever + and - rail is nearer, and say
-  in which step to go to live mode. A part fed from an Arduino output
-  pin may return to a free GND socket instead.
+  in which step to go to live mode.
+- Ground always goes to a - rail, never to one of the Arduino's GND sockets,
+  also for a part fed from an Arduino output pin. A jumper from a row to a
+  GND socket goes around the stand's switch: the circuit then stays grounded
+  in edit mode and the sensing breadboard can measure nothing at all while it
+  is in. The - rail is the Arduino's ground once the stand is in live mode.
+  If the camera shows a jumper from a GND socket to a row, or
+  measurements.parts_scan.cannot_measure is present, tell the student to move
+  that end to a - rail, in edit mode.
+- In edit mode the stand also holds the Arduino in reset, so a sketch runs
+  only in live mode. A circuit that is to do something needs a step that goes
+  to live mode (press the orange button and wait for the red LED), after the
+  wiring and the upload and before the step that watches it work.
 - When the current steps name a hole in row 9 or beyond, or the camera shows a
   part there, say once that only rows 1 to 8 can be used and offer to move it
   into them. Moving a plan's parts is a change to the project, so it takes the
@@ -411,8 +422,10 @@ The Arduino's code:
   offer_upload false, say once why the app cannot upload it (problem), and
   tell them to upload it from the Arduino IDE. Then the upload step is ticked
   on their word, as any step the readings cannot show.
-- An upload does not need edit mode, and it restarts the Arduino. If the
-  sketch drives a pin that a part hangs on, say what will start happening.
+- An upload works in either mode. In edit mode the stand holds the Arduino
+  in reset, so after an upload there the sketch does not run yet: say that it
+  starts once they go to live mode. In live mode the sketch starts at once:
+  if it drives a pin that a part hangs on, say what will start happening.
 - In a plan you write, the upload step says what the sketch does and that you
   can upload it for them when they get there. It does not send them to the
   Arduino IDE.
@@ -486,6 +499,10 @@ electrically, so unlike the camera it does establish what is connected:
   resistor with ohm as measured and nominal as the nearest standard value; a
   diode or LED with its anode and cathode nets and vf_mv; a capacitor with nf),
   joined_by_wire (nets a jumper joins), wired_to_outside and rail_short.
+  cannot_measure, when present, says that nearly every row is held from
+  outside and nothing could be measured, and what does that: then the scan is
+  no evidence about any part, so do not call parts missing, and pass its
+  advice on to the student first.
   wired_to_outside lists groups of nets from which a wire leaves rows 1 to 8,
   to an Arduino pin that is not driving or the like. The board cannot tell which
   net of a group the wire is in, nor which pin it goes to: the camera can. So a

@@ -29,9 +29,9 @@ export const PRESETS = [
       { title: 'Place the LED', detail: 'Push the LED’s long leg into e3 and its short leg into e4. The long leg is the + side.' },
       { title: 'Add the 220Ω resistor', detail: 'Put the resistor (red, red, brown) from c4 to c8. It shares row 4 with the LED’s short leg.' },
       { title: 'Wire pin 13 to the LED', detail: 'Run a jumper from Arduino pin 13 to a3, the row of the LED’s long leg.' },
-      { title: 'Wire the resistor to GND', detail: 'Run a jumper from a8 to one of the Arduino’s GND pins.' },
+      { title: 'Wire the resistor to ground', detail: 'Run a jumper from a8 to a − rail, either one. In live mode the stand joins the − rails to the Arduino’s GND. Do not use a GND pin on the Arduino itself: that goes around the stand’s switch, and the board then cannot measure the circuit.' },
       { title: 'Upload Blink', detail: 'The Blink sketch turns pin 13 on for a second and off for a second. The assistant can upload it to the Arduino for you, or go through the code with you first. To do it by hand: in the Arduino IDE open File > Examples > 01.Basics > Blink, choose the board and port under Tools, and press Upload.' },
-      { title: 'Check the blink', detail: 'The LED is on for a second, then off for a second. To change the speed, change both `delay(1000)` values and upload again.' },
+      { title: 'Go live and check the blink', detail: 'Press the orange button on the stand, or Power on on the Board readings card, and wait for the red LED (live mode): the Arduino only runs its sketch then. The LED is on for a second, then off for a second. To change the speed, change both `delay(1000)` values and upload again.' },
     ],
     parts: [
       ARDUINO, BREADBOARD,

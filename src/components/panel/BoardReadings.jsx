@@ -50,9 +50,10 @@ export function BoardReadings({ sensing }) {
         <div className="readings-parts">
           <small>Measured with the power off · {ago(parts.age_seconds)}</small>
           {parts.rail_short && <p className="readings-error">The + and − rails are shorted together.</p>}
+          {parts.cannot_measure && <p className="readings-error">{parts.cannot_measure}</p>}
           {parts.lines.length > 0
             ? <ul>{parts.lines.map(line => <li key={line}>{line}</li>)}</ul>
-            : <p className="empty-note">Nothing is plugged into rows 1 to {ROWS}.</p>}
+            : !parts.cannot_measure && <p className="empty-note">Nothing is plugged into rows 1 to {ROWS}.</p>}
           {parts.not_measured.length > 0 && <p className="empty-note">Not measured, driven from outside: {parts.not_measured.join(', ')}</p>}
         </div>
       )}
