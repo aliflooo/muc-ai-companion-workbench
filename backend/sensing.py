@@ -39,7 +39,7 @@ PROBE_TIMEOUT = 3.0     # seconds to wait for a port to say it is the sensing br
 LINE_TIMEOUT = 15.0     # seconds to wait for one line of a reply: a scan stops to time large capacitors
 SWING_OVER = 5.0        # seconds of voltages kept, to tell a steady strip from a switching one
 SCAN_GOOD_FOR = 5.0     # a question to the assistant rescans when the last scan is older than this
-LEAK_FLOOR_UA = 1.0     # a one-way trickle below this is not reported: the empty board shows 0.4 uA from row 8 to the + rail
+LEAK_FLOOR_UA = 1.0     # a one-way trickle below this is not reported: the empty board shows 0.4 uA from strip 8R to the + rail
 NO_SUPPLY_BELOW_MV = 1000   # with the power on, a rail below this has no supply behind it
 
 # USB ids worth asking whether they are the sensing breadboard: an Arduino Mega 2560, and the
@@ -48,10 +48,18 @@ NO_SUPPLY_BELOW_MV = 1000   # with the power on, a rail below this has no supply
 MEGA_IDS = {(0x2341, 0x0042), (0x2341, 0x0010), (0x2A03, 0x0042), (0x2A03, 0x0010),
             (0x1A86, 0x7523), (0x1A86, 0x5523), (0x10C4, 0xEA60), (0x0403, 0x6001)}
 
-# The firmware names a strip by its row and its side of the centre gap: 3L and 3R are the two
-# halves of row 3. L is taken to be holes a-e and R holes f-j, the camera's names for them.
-# This was written without the board at hand: if 3L turns out to be f-j, swap the two here.
+# The firmware names a strip by a number and its side of the centre gap: 3L and 3R are the two
+# halves of one row. It counts from the other end than the board's printing does: its strip 1
+# is under the board's row 8 and its strip 8 under row 1 (seen on the board, 2026-12-07).
+# L is taken to be holes a-e and R holes f-j, the camera's names for them. That was written
+# without the board at hand: if 3L turns out to be f-j, swap the two here.
+STRIPS = 8
 SIDES = {"L": "a-e", "R": "f-j"}
+
+
+def board_row(strip: int) -> int:
+    """The row printed on the breadboard that the firmware's strip number is under."""
+    return STRIPS + 1 - strip
 
 REFUSALS = {
     "rail_short": "Power stays off: the + and - rails are shorted together. Look for a wire or part joining them.",
@@ -69,10 +77,10 @@ class Refused(RuntimeError):
 
 
 def net(test_point: str) -> str:
-    """A test point in the camera's words: 3L is 'row 3 a-e', P+ is '+ rail'."""
+    """A test point in the camera's words: 3L is 'row 6 a-e', P+ is '+ rail'."""
     if test_point in ("P+", "P-"):
         return f"{test_point[1]} rail"
-    return f"row {test_point[:-1]} {SIDES[test_point[-1]]}"
+    return f"row {board_row(int(test_point[:-1]))} {SIDES[test_point[-1]]}"
 
 
 def _ohms(value: float) -> str:
@@ -355,7 +363,8 @@ class Board:
                 tone, message = "good", "Power off: safe to change parts"
             rows = None
             if live and volts and "strips" in volts:
-                rows = {str(row): [round(volts["strips"][f"{row}{side}"] / 1000, 2) for side in "LR"] for row in range(1, 9)}
+                rows = {str(board_row(strip)): [round(volts["strips"][f"{strip}{side}"] / 1000, 2) for side in "LR"]
+                        for strip in range(STRIPS, 0, -1)}
             card: dict[str, Any] = {
                 "connected": True, "simulated": self._simulated, "tone": tone, "message": message,
                 "power": "on" if live else "off", "tripped": bool(status.get("trip")),

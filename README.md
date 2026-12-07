@@ -141,9 +141,10 @@ to the camera's reading. The reply's header says so. `SYSTEM_PROMPT` tells the a
 the readings establish: a resistor's value and an LED's direction with the power off, and
 voltages and current with it on.
 
-The firmware names a strip by row and side, such as `3L`. The backend calls it by the
-camera's name for the same holes, `row 3 a-e`, taking L as a-e and R as f-j (`SIDES` in
-`backend/sensing.py`). The ready-made projects sit in rows 10 and up, which the board does
+The firmware names a strip by number and side, such as `3L`, counting from the other end
+than the board's printing: its strip 1 is under row 8 and its strip 8 under row 1. The backend
+calls a strip by the camera's name for the same holes, so `3L` is `row 6 a-e`, taking L as a-e
+and R as f-j (`board_row` and `SIDES` in `backend/sensing.py`). The ready-made projects sit in rows 10 and up, which the board does
 not measure.
 
 `SENSING_PORT=simulated` swaps in `sensing/standin.py`, which answers the firmware's commands
