@@ -12,6 +12,7 @@ from skimage.morphology import skeletonize
 
 import arduino
 import breadboard as bb
+import stand
 
 P = bb.PITCH
 MM = bb.RECT_SCALE
@@ -2420,6 +2421,11 @@ def _desk_buttons(scene_img, valid, keep_out, stand=None):
 def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None):
     masks = segment(scene_img, valid, grid, camera)
     masks["hole_fill"] = hole_fill(scene_img, holes)
+    # On the stand its own status LEDs, button and wiring are always there, and are no part
+    # of what was built (see stand.py)
+    fixtures = stand.Fixtures(holes, scene_img.shape) if masks["stand"] is not None else None
+    if fixtures is not None:
+        fixtures.clear_status(masks)
     h, w = scene_img.shape[:2]
     fx0, fy0, fx1, fy1 = face(grid, scene_img.shape)
 
@@ -2805,7 +2811,14 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     parts = _join_broken_wires(parts, near_object, on_desk)
     if uno is not None:
         _arduino_pins(parts, uno, scene_img, masks, camera)
+    stands_own = None
+    if fixtures is not None:
+        parts, stands_own = fixtures.own_wiring(parts, objects, masks["fittings"])
     things = _desk_things(scene_img, objects, sheath, parts, black_things)
+    if stands_own is not None:
+        # A bundle of the stand's wires is no motor or potentiometer lying about
+        things = [t for t in things if t.box is None
+                  or not stands_own[min(h - 1, t.box[1] + t.box[3] // 2), min(w - 1, t.box[0] + t.box[2] // 2)]]
     # White of their own: the breadboard (a little past its face, where its sides show), the
     # Arduino's printing, and whatever wide objects there are
     # A button's own dark plunger is just wide enough to be cut out as a wide object, and that
@@ -2819,8 +2832,12 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     keep_out = cv2.dilate(sizeable, np.ones((k, k), np.uint8)) | uno_zone
     m = int(BUTTON_CLEAR_MM * MM)
     keep_out[max(0, fy0 - m):fy1 + m, max(0, fx0 - m):fx1 + m] = 1
-    stand = None if masks["stand"] is None else (masks["stand"], masks["stand_white"])
-    things += _desk_buttons(scene_img, valid, keep_out, stand)
+    if fixtures is not None:
+        keep_out[fixtures.status > 0] = 1  # the stand's own push button is not one that is lying about
+    on_stand_top = None if masks["stand"] is None else (masks["stand"], masks["stand_white"])
+    things += _desk_buttons(scene_img, valid, keep_out, on_stand_top)
+    if stands_own is not None:
+        objects = objects & ~stands_own  # not outlined in the pictures either
     return parts + pots + things, masks, objects
 
 

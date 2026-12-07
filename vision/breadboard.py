@@ -127,6 +127,7 @@ def find_board_quad(bgr):
     # proportions turn up on a desk too (the lid of a parts box, a sheet of paper), so the
     # rectangle must also be covered in holes. Only if nothing is does the largest plain one stand in.
     plain, plain_area = None, 0
+    hole_pitch = _photo_pitch(full)
     for frac in (0.01, 0.02, 0.035, 0.05, 0.08):
         k = max(3, int(round(short_side * frac)) | 1)
         opened = cv2.morphologyEx(white, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
@@ -147,6 +148,11 @@ def find_board_quad(bgr):
             quad = corners(c)
             if area > plain_area:
                 plain, plain_area = (quad, board), area
+            # A pale rectangle full of dots is not a board if its dots are not a pitch apart.
+            # The LED matrix of an Arduino UNO R4 is one: at a board's proportions its "holes"
+            # would be 9 pixels apart in a photo whose real holes are 29 apart.
+            if hole_pitch is not None and abs(source_px_per_mm(quad, board) * PITCH_MM / hole_pitch - 1) > 0.3:
+                continue
             if area > best_area and _count_holes(full, quad, board) >= board.min_holes:
                 best, best_area = (quad, board), area
         if best is not None:
@@ -167,6 +173,26 @@ def _hole_dots(gray):
     h = stats[1:, cv2.CC_STAT_HEIGHT].astype(float)
     keep = (area > 0.03 * k * k) & (area < 0.7 * k * k) & (np.maximum(w, h) <= 1.7 * np.minimum(w, h)) & (area > 0.45 * w * h)
     return centroids[1:][keep].astype(np.float32)
+
+
+def _dot_pitch(dots, shape):
+    """The distance between neighbouring holes in a photo, from its hole-sized dots: (pitch in
+    pixels or None, each dot's distance to its nearest neighbour). The pitch is the commonest
+    such distance, and None when too few dots agree on one."""
+    nearest = cKDTree(dots).query(dots, k=2)[0][:, 1]
+    lo, hi = max(shape[:2]) / 400, max(shape[:2]) / 80
+    hist, edges = np.histogram(nearest[(nearest > lo) & (nearest < hi)], bins=np.arange(lo, hi, 0.5))
+    pitch = float(edges[int(np.convolve(hist, np.ones(5), mode="same").argmax())] + 0.25)
+    alike = np.abs(nearest - pitch) < 0.12 * pitch
+    if alike.sum() < 100:
+        return None, nearest
+    return float(np.median(nearest[alike])), nearest
+
+
+def _photo_pitch(bgr):
+    """The hole pitch in a photo in pixels, or None when it shows no lattice of holes."""
+    dots = _hole_dots(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
+    return _dot_pitch(dots, bgr.shape)[0] if len(dots) >= 150 else None
 
 
 def _crowds(points, reach):
@@ -216,15 +242,10 @@ def _board_by_holes(bgr):
     if len(dots) < 150:
         return None
     tree = cKDTree(dots)
-    nearest = tree.query(dots, k=2)[0][:, 1]
     # The pitch is the commonest distance from a dot to its nearest neighbour
-    lo, hi = max(gray.shape) / 400, max(gray.shape) / 80
-    hist, edges = np.histogram(nearest[(nearest > lo) & (nearest < hi)], bins=np.arange(lo, hi, 0.5))
-    pitch = float(edges[int(np.convolve(hist, np.ones(5), mode="same").argmax())] + 0.25)
-    alike = np.abs(nearest - pitch) < 0.12 * pitch
-    if alike.sum() < 100:
+    pitch, _ = _dot_pitch(dots, gray.shape)
+    if pitch is None:
         return None
-    pitch = float(np.median(nearest[alike]))
 
     # Lattice dots have neighbours one pitch away on at least three sides. The board is the
     # biggest crowd of them: its strips and rails are within a few pitches of each other.
