@@ -29,6 +29,8 @@ OWN_COLOUR_LEAST = 12.0         # least colour (Lab chroma) a wire must have of 
 OWN_COLOUR_LIKE = 0.5           # a spot is the wire's colour when it is nearer to it than this share of the way to grey
 OWN_COLOUR_GAP = 0.4            # pitches of some other colour the wire may pass under on the way
 OWN_COLOUR_TURNS = (-20, -10, 0, 10, 20)  # degrees the wire may bend at each step of a tenth of a pitch
+STRAYED_END = 1.5               # pitches of a traced line's end that may have strayed off the wire (see _back_on_own_colour)
+STRAYED_STEADY = 0.3            # pitches of the wire's own colour that count as being back on the wire
 SLIVER_REACH = 4.0 * MM         # a loose wire that never gets this far from a wide object is part of the object
 BOARD_EDGE_PAST_RAIL = 1.2      # pitches from a rail's outer row of holes to just inside the board's edge
 UNO_SOCKETS_OVERHANG_MM = 8.0   # how far the USB and power sockets show beyond the Arduino's edge
@@ -148,6 +150,10 @@ BUTTON_CLEAR_MM = 3.0           # nothing this near the breadboard, the Arduino 
 BUTTON_OBJECT_MM2 = 45          # a wide object smaller than this may be the button's own plunger (33 measured; a loose LED is 55 or more)
 RESISTOR_LOOSE_MM = 12.0      # a resistor loose on the desk shows as its body alone (6 mm): its bare legs are not picked out
 POT_LYING_AREA_MM2 = (160, 330)  # a trimmer potentiometer on its side: 186 to 243. Connector housings: 112 at most
+# A dull wire on the board that is neither coloured nor black enough to count (a dark green jumper in a bright photo)
+DULL_WIRE_MM = 8.0                  # its length, at least
+DULL_WIRE_WIDTH_MM = (0.8, 2.2)     # its average width: 1.29 and 1.36
+DULL_WIRE_COLOUR = 9.0              # how far its typical colour (Lab a and b) is from the bare board's: 12.5 and 14.2. "Coloured" starts at 14
 # A white stand under the board and the Arduino, in place of the bare desk
 STAND_PALE_CHROMA = 14.0            # Lab chroma under which a spot is colourless: the stand measures 3 to 4, 11 in its shadows
 STAND_LIGHT = 0.8                   # and its lightness, as a share of the lightest twentieth of what is round the board, at least
@@ -159,6 +165,8 @@ STAND_GAP_MM = 6.0                  # a gap in the stand's white up to this wide
 STAND_SPUR_MM = 12.0                # white narrower than this that sticks out from the stand is something else touching it
 STAND_FITTING_MM = 4.0              # black at least this broad that reaches onto the board from beside it is one of the stand's clamps (a connector: 2.5)
 STAND_FITTING_EDGE_MM = 0.7         # how far past its black a clamp's blurred edge and shadow are taken to reach
+STAND_BLACK_CHROMA = 20.0           # typical colour (Lab chroma) under which a broad dark thing on the stand is black: the cable hole measures 11
+STAND_HOLE_FILLS = 0.82             # share of the rectangle round it that a hole in the stand fills: 0.89 with a wire across it. Potentiometers lying loose: 0.63 to 0.76
 POT_LYING_SIDES_MM = (34, 11.5)  # its longer side at most, its shorter at least: 21 to 25 by 13 to 15.5
 POT_LYING_DARK = 0.8            # share of it that is black
 
@@ -489,6 +497,7 @@ def segment(scene_img, valid, grid, camera):
     # white where the clean board, taken along the whole length, says "stripe", so it would
     # count as coloured. There, something is coloured only if it is unlike plain plastic too.
     plastic = np.median(face_lab[::4, ::4, 1:].reshape(-1, 2), axis=0)
+    plastic_colour = plastic.copy()
     unlike_plastic = np.hypot(face_lab[..., 1] - plastic[0], face_lab[..., 2] - plastic[1]) > 14
     first = int(max(0, grid.rail_x[0] - STRIPE_PAST_RAIL * P - fx0))
     last = int(min(face_lab.shape[1], grid.rail_x[-1] + STRIPE_PAST_RAIL * P - fx0))
@@ -525,6 +534,7 @@ def segment(scene_img, valid, grid, camera):
     # Black, broader than any connector, and mostly beside the board, where a part plugged
     # into the board is mostly on it. What they cover of the board is no part.
     fittings = np.zeros((h, w), np.uint8)
+    stand_black = np.zeros((h, w), np.uint8)
     if stand is not None:
         half = 0.5
         black = cv2.resize(((light < 0.45 * white[0]) & usable).astype(np.uint8) * 255, None, fx=half, fy=half,
@@ -535,6 +545,12 @@ def segment(scene_img, valid, grid, camera):
         count, labels, stats, _ = cv2.connectedComponentsWithStats(broad_black, connectivity=8)
         on_board = np.bincount(labels[int(fy0 * half):int(fy1 * half), int(fx0 * half):int(fx1 * half)].ravel(), minlength=count)
         mine = [i for i in range(1, count) if 0 < on_board[i] < 0.5 * stats[i, cv2.CC_STAT_AREA]]
+        # The other broad black things on the stand, clear of the board: a hole in it, a
+        # part lying on it, the Arduino in its cradle (see find_parts for what they mean)
+        top_small = cv2.resize(top, (broad_black.shape[1], broad_black.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
+        on_top = np.bincount(labels[top_small].ravel(), minlength=count)
+        others = [i for i in range(1, count) if on_board[i] == 0 and on_top[i] > 0.9 * stats[i, cv2.CC_STAT_AREA]]
+        stand_black = cv2.resize(np.isin(labels, others).astype(np.uint8) * 255, (w, h), interpolation=cv2.INTER_NEAREST)
         if mine:
             grow = 2 * int(round(STAND_FITTING_EDGE_MM * MM * half)) + 1
             shape = cv2.dilate(np.isin(labels, mine).astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (grow, grow)))
@@ -562,10 +578,13 @@ def segment(scene_img, valid, grid, camera):
         "stand": None if stand is None else stand[0],
         # What the stand's own fittings cover, on the board and beside it
         "fittings": fittings,
+        # Broad black things on the stand, clear of the board, as they are (not grown)
+        "stand_black": stand_black,
         # Kept for tracing thin resistor leads, which are too faint for the masks above
         "face_light": face_lab[..., 0],
         "face_bg_light": bg[..., 0],
         "face_origin": (fx0, fy0),
+        "face_plastic": plastic_colour,  # the bare board's own colour (Lab a and b)
     }
 
 
@@ -1912,6 +1931,56 @@ def _join_broken_wires(parts, covered=None, under=None):
     return parts
 
 
+def _unlike_own_colour(ab, bgr):
+    """A measure of how unlike a wire's own colour a spot is: 0 the same, 1 as far off as grey.
+
+    None for a wire with too little colour of its own to be told by it.
+    """
+    own = cv2.cvtColor(np.uint8([[bgr]]), cv2.COLOR_BGR2LAB)[0, 0, 1:].astype(np.float32)
+    strength = float(np.hypot(own[0] - 128, own[1] - 128))
+    if strength < OWN_COLOUR_LEAST:
+        return None
+    h, w = ab.shape[:2]
+
+    def unlike(p):
+        x, y = int(round(float(p[0]))), int(round(float(p[1])))
+        if not (0 <= x < w and 0 <= y < h):
+            return 9.0
+        return float(np.hypot(ab[y, x, 0] - own[0], ab[y, x, 1] - own[1])) / strength
+
+    return unlike
+
+
+def _back_on_own_colour(ab, part, tip):
+    """Where a wire's own colour stops, for a traced line whose last stretch strayed off the wire.
+
+    In a photo that is a little out of focus, the print beside a socket runs into the wire's
+    end and the traced line hooks aside along it (layout 17, fourth photo: the red wire in
+    RESET ended half a spacing to one side, in the smeared "RESET" label, and was then read
+    as 3V3 by the rule for connectors). The line is walked back to where it is on the wire
+    again, and the wire is followed from there by its own colour.
+    Returns (end, heading there), or None if the line's end is on the wire as it is.
+    """
+    unlike = _unlike_own_colour(ab, part.bgr)
+    if unlike is None:
+        return None
+    tip = np.asarray(tip, dtype=np.float32)
+    runs = [run for path in [part.path] + getattr(part, "extra_paths", []) for run in (path, path[::-1])]
+    run = min(runs, key=lambda r: float(np.linalg.norm(r[0] - tip)))
+    if float(np.linalg.norm(run[0] - tip)) > P:
+        return None
+    steady, back = max(2, int(STRAYED_STEADY * P)), int(P)
+    for i in range(min(int(STRAYED_END * P), len(run) - steady - back)):
+        if all(unlike(run[i + k]) < OWN_COLOUR_LIKE for k in range(0, steady, 2)):
+            if i == 0:
+                return None
+            heading = (run[i] - run[i + back]).astype(np.float32)
+            heading = heading / (np.linalg.norm(heading) + 1e-6)
+            start = np.asarray(run[i], dtype=np.float32)
+            return _follow_own_colour(ab, start, heading, part.bgr) or (start, heading)
+    return None
+
+
 def _follow_own_colour(ab, start, heading, bgr, most=40.0):
     """Carry a wire's trace on by its own colour. Returns (end, heading there) or None.
 
@@ -1923,18 +1992,9 @@ def _follow_own_colour(ab, start, heading, bgr, most=40.0):
     colour, measured along the stretch that was traced, is known, and nothing else on the
     board has it. `ab` holds the two colour channels of the scene in Lab.
     """
-    own = cv2.cvtColor(np.uint8([[bgr]]), cv2.COLOR_BGR2LAB)[0, 0, 1:].astype(np.float32)
-    strength = float(np.hypot(own[0] - 128, own[1] - 128))
-    if strength < OWN_COLOUR_LEAST:
+    unlike = _unlike_own_colour(ab, bgr)
+    if unlike is None:
         return None  # grey or black: no colour to follow
-    h, w = ab.shape[:2]
-
-    def unlike(p):
-        x, y = int(round(float(p[0]))), int(round(float(p[1])))
-        if not (0 <= x < w and 0 <= y < h):
-            return 9.0
-        return float(np.hypot(ab[y, x, 0] - own[0], ab[y, x, 1] - own[1])) / strength
-
     step = 0.1 * P
     point = np.asarray(start, dtype=np.float32).copy()
     heading = np.asarray(heading, dtype=np.float32)
@@ -2002,6 +2062,9 @@ def _arduino_pins(parts, uno, scene_img, masks, camera):
                         blurred = cv2.GaussianBlur(scene_img, (0, 0), 0.04 * P)
                         ab = cv2.cvtColor(blurred, cv2.COLOR_BGR2LAB)[..., 1:].astype(np.float32)
                     further = _follow_own_colour(ab, end, heading, part.bgr)
+                    if further is None or not arduino.reaches_socket(uno, further[0], further[1]):
+                        # Or the traced line strayed off the wire just before its end
+                        further = _back_on_own_colour(ab, part, end)
                     if further is not None and arduino.reaches_socket(uno, further[0], further[1]):
                         end, heading = further
             else:
@@ -2071,7 +2134,7 @@ def _desk_around(sheath, blob, x, y, band_mm):
     return float((sheath[y0:y1, x0:x1] > 0)[band].mean()) if band.any() else 1.0
 
 
-def _desk_things(scene_img, objects, sheath, parts):
+def _desk_things(scene_img, objects, sheath, parts, stand_black=None):
     """Name the wide objects on the desk that can be told by their look.
 
     A small DC motor, the propeller that goes on it, and a potentiometer or an LED lying
@@ -2079,6 +2142,9 @@ def _desk_things(scene_img, objects, sheath, parts):
     motor's pins, and what matters is where their far ends go and which is which. The red
     lead is the positive one and the black lead the negative one (Jason, 2026-12-05: a
     motor's leads are always red and black). A propeller that touches a motor is on it.
+
+    `stand_black` is the mask of the black things on a stand, where the board is on one.
+    One of them that is a plain filled rectangle is a hole in the stand, not a part.
     """
     things = []
     h, w = objects.shape
@@ -2154,6 +2220,11 @@ def _desk_things(scene_img, objects, sheath, parts):
             with_fan.add(whole_object)
         elif dark > POT_LYING_DARK and POT_LYING_AREA_MM2[0] <= area_mm2 <= POT_LYING_AREA_MM2[1] \
                 and long_mm <= POT_LYING_SIDES_MM[0] and short_mm >= POT_LYING_SIDES_MM[1]:
+            # The hole a stand's power cables come up through is as big and as black. A
+            # potentiometer's body and shaft leave a third of the rectangle round it empty.
+            if stand_black is not None and cv2.contourArea(local) > STAND_HOLE_FILLS * rw * rh \
+                    and float((stand_black[y:y + bh, x:x + bw][core] > 0).mean()) > 0.5:
+                continue
             part = Part(kind="potentiometer", color="black", box=box, on_board=False, confidence=0.5,
                         notes=["lying loose on the desk"])
             part.outline = outline
@@ -2327,13 +2398,23 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     objects |= masks["fittings"]
 
     uno_zone = np.zeros((h, w), np.uint8)
+    on_stand = masks["stand"] is not None
+    if uno is not None or on_stand:
+        lab = cv2.cvtColor(scene_img, cv2.COLOR_BGR2LAB)
+        chroma = cv2.magnitude(lab[..., 1].astype(np.float32) - 128, lab[..., 2].astype(np.float32) - 128)
+        vivid = chroma > 30
     if uno is not None:
         # The Arduino gets its own rule, so that a wire running across it stays in one
         # piece. The board is black, white and silver, so on it and right at its edge only
         # vivid colours can be wires. A little further out everything is kept: nothing of
         # the Arduino reaches that far except the housings of wires plugged into it.
-        lab = cv2.cvtColor(scene_img, cv2.COLOR_BGR2LAB)
-        vivid = cv2.magnitude(lab[..., 1].astype(np.float32) - 128, lab[..., 2].astype(np.float32) - 128) > 30
+        # A coloured circuit board (the blue UNO R4) is vivid in places itself. There,
+        # anything in the board's own hue is the board.
+        own_hue = arduino.board_hue(uno, lab)
+        if own_hue is not None:
+            hue = np.degrees(np.arctan2(lab[..., 2].astype(np.float32) - 128, lab[..., 1].astype(np.float32) - 128))
+            like_board = np.abs((hue - own_hue + 180) % 360 - 180) < arduino.BOARD_HUE_BAND
+            vivid = vivid & ~(like_board & (uno.outline(scene_img.shape, margin_mm=UNO_EDGE_MM) > 0))
         on_uno = uno.outline(scene_img.shape, margin_mm=UNO_VIVID_ONLY_MM) > 0
         uno_zone = uno.outline(scene_img.shape, margin_mm=6.0)
         # The USB and power sockets stick out past one edge of the board. Their silver
@@ -2358,7 +2439,36 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
         fg[on_uno & ~vivid] = 0
         objects[uno_zone > 0] = 0
 
+    # A stand has black things in it and on it that wires run across: the hole its power
+    # cables come up through, a part lying on it. Each is a wide object over its whole
+    # extent, right up to the Arduino, so that a wire cut by it ends cleanly at its edge.
+    # But black is black all over: a vivid colour seen across it is a wire lying over it,
+    # and stays in one piece.
+    over_black = black_things = None
+    if on_stand and masks["stand_black"].any():
+        count, labels = cv2.connectedComponents(masks["stand_black"], connectivity=8)
+        arduinos = None
+        if uno is not None:
+            arduinos = uno.outline(scene_img.shape, margin_mm=UNO_EDGE_MM)
+            if masks["uno_holder"] is not None:
+                arduinos = arduinos | masks["uno_holder"]
+        mine = []
+        for i in range(1, count):
+            piece = labels == i
+            if arduinos is not None and (arduinos[piece] > 0).any():
+                continue  # the Arduino in its cradle, which has its own rules
+            if float(np.median(chroma[piece][::13])) < STAND_BLACK_CHROMA:
+                mine.append(i)
+        if mine:
+            grow = 2 * int(round(STAND_FITTING_EDGE_MM * MM)) + 1
+            black_things = cv2.dilate(np.isin(labels, mine).astype(np.uint8) * 255,
+                                      cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (grow, grow)))
+            objects |= black_things
+            over_black = (black_things > 0) & vivid & (masks["colored"] > 0)
+
     fg[objects > 0] = 0
+    if over_black is not None:
+        fg[over_black] = 255
     # Two wires of different colours that cross would trace as one tangled shape
     off_board = np.ones((h, w), np.uint8)
     off_board[fy0:fy1, fx0:fx1] = 0
@@ -2400,8 +2510,19 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
         local_colored = masks["colored"][y:y + bh, x:x + bw] > 0
         local_solid = (local_colored | (masks["dark"][y:y + bh, x:x + bw] > 0)
                        | (masks["on_holes"][y:y + bh, x:x + bw] > 0))
+        dull = False
         if float(local_solid[inside].mean()) < 0.3:
-            continue  # a shadow: darker than the board, but neither coloured nor black
+            # A shadow: darker than the board, but neither coloured nor black. So is a dull
+            # wire in a bright photo (the kit's dark green jumper). A shadow has the board's
+            # own colour; the wire's is steadily a little off it, and it is as long and as
+            # thin as a wire. It is kept for now, and believed if both its ends find holes.
+            if not (on_board and length_mm >= DULL_WIRE_MM and DULL_WIRE_WIDTH_MM[0] <= mean_width <= DULL_WIRE_WIDTH_MM[1]):
+                continue
+            ab = cv2.cvtColor(cv2.GaussianBlur(scene_img[y:y + bh, x:x + bw], (0, 0), 0.04 * P), cv2.COLOR_BGR2LAB)[..., 1:].astype(np.float32)
+            off_board = np.hypot(ab[..., 0][inside] - masks["face_plastic"][0], ab[..., 1][inside] - masks["face_plastic"][1])
+            if float(np.median(off_board)) < DULL_WIRE_COLOUR:
+                continue
+            dull = True
         # The rim of an LED catches the light, and what is left of it beside the dome traces
         # as a wire curled round the LED. A real wire leaves the LED's footprint.
         if any(np.hypot(path[:, 0] - cx, path[:, 1] - cy).max() < LED_FOOTPRINT for cx, cy in led_centres):
@@ -2566,6 +2687,8 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
             elif edge[ty, tx]:
                 pin.target = "out of view"
             part.pins.append(pin)
+        if dull and not (part.kind == "wire" and len(part.pins) == 2 and all(p.hole is not None for p in part.pins)):
+            continue  # a shadow after all: a wire's ends are in holes
         part.confidence = 0.5 if part.kind == "cable" else _confidence(part.pins)
         # Slivers of a wide object left outside its outline look like short wires. A coloured
         # piece with an end at the Arduino is kept: it may be the last stretch of a wire that
@@ -2601,7 +2724,7 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     parts = _join_broken_wires(parts, near_object, on_desk)
     if uno is not None:
         _arduino_pins(parts, uno, scene_img, masks, camera)
-    things = _desk_things(scene_img, objects, sheath, parts)
+    things = _desk_things(scene_img, objects, sheath, parts, black_things)
     # White of their own: the breadboard (a little past its face, where its sides show), the
     # Arduino's printing, and whatever wide objects there are
     # A button's own dark plunger is just wide enough to be cut out as a wide object, and that

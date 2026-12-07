@@ -48,6 +48,13 @@ HOLDER_STARTS_MM = 2.5
 HOLDER_LEAST_MM = 1.5
 HOLDER_MOST_MM = 8.0
 
+# A coloured circuit board: the Lab chroma from which a spot of it is tinted, the width of a
+# band of hue in degrees either side of its middle, and the share of the board that one
+# band must hold (0.39 to 0.44 on a blue UNO R4; 0.09 at most on the black one, from wires)
+BOARD_TINTED = 15.0
+BOARD_HUE_BAND = 25.0
+BOARD_TINT_SHARE = 0.2
+
 # Mounting holes in the Uno's frame (USB on the left, digital header on top, y down)
 MOUNT_HOLES = np.array([(600, 100), (550, 2000), (2600, 700), (2600, 1800)]) * MIL
 
@@ -287,6 +294,24 @@ def find_uno(scene_img, valid, face_rect, camera):
     uno = Uno(names=names, sockets=None, affine=best, matched=matched, visible=visible)
     uno.sockets = uno.place(pins).astype(np.float32)
     return uno
+
+
+def board_hue(uno, lab):
+    """The hue of a coloured circuit board, in degrees round the Lab a and b axes, or None.
+
+    The first Arduino here was black, with nothing on it in any colour but the wires
+    crossing it. A blue UNO R4 is tinted over two fifths of its area, all in one hue, and
+    its brightest patches are as vivid as a wire. The board counts as coloured when one
+    band of hue holds a fifth of it; wires across a black board hold a tenth at most.
+    """
+    spots = lab[uno.outline(lab.shape, margin_mm=-1.0) > 0][::7].astype(np.float32)
+    if not len(spots):
+        return None
+    tinted = np.hypot(spots[:, 1] - 128, spots[:, 2] - 128) > BOARD_TINTED
+    hue = np.degrees(np.arctan2(spots[:, 2] - 128, spots[:, 1] - 128))
+    share, centre = max((float((tinted & (np.abs((hue - c + 180) % 360 - 180) < BOARD_HUE_BAND)).mean()), c)
+                        for c in range(-180, 180, 10))
+    return float(centre) if share >= BOARD_TINT_SHARE else None
 
 
 def holder(uno, dark):
