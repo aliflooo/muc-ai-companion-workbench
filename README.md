@@ -144,8 +144,8 @@ voltages and current with it on.
 The firmware names a strip by number and side, such as `3L`, counting from the other end
 than the board's printing: its strip 1 is under row 8 and its strip 8 under row 1. The backend
 calls a strip by the camera's name for the same holes, so `3L` is `row 6 a-e`, taking L as a-e
-and R as f-j (`board_row` and `SIDES` in `backend/sensing.py`). The ready-made projects sit in rows 10 and up, which the board does
-not measure.
+and R as f-j (`board_row` and `SIDES` in `backend/sensing.py`). The ready-made projects
+(`src/data/projects.js`) sit in rows 1 to 8, and the assistant is told to plan inside them.
 
 `SENSING_PORT=simulated` swaps in `sensing/standin.py`, which answers the firmware's commands
 for one fixed circuit with made-up numbers, so the card and the chat can be worked on without
