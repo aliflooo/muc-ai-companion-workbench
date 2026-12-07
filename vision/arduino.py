@@ -41,6 +41,13 @@ UNO_STARTS = 3
 # A mounting hole showing where a fit expects one counts for this many matched sockets
 MOUNT_HOLE_WORTH = 2
 
+# A black cradle round the Arduino: how far from the outline its rim must begin, how wide a
+# rim at least makes a cradle (the board's own edge shows black for under 1 mm), and how
+# far out a rim is looked for
+HOLDER_STARTS_MM = 2.5
+HOLDER_LEAST_MM = 1.5
+HOLDER_MOST_MM = 8.0
+
 # Mounting holes in the Uno's frame (USB on the left, digital header on top, y down)
 MOUNT_HOLES = np.array([(600, 100), (550, 2000), (2600, 700), (2600, 1800)]) * MIL
 
@@ -282,12 +289,53 @@ def find_uno(scene_img, valid, face_rect, camera):
     return uno
 
 
-def _housing_foot(uno, end, dark, reach_mm=9.0):
+def holder(uno, dark):
+    """Mask of the black cradle an Arduino is mounted in, or None when it lies bare.
+
+    A cradle shows as a black rim outside the board's outline, the same width all along a
+    side. A connector that leans out over the rim is black too, but only where it stands,
+    so the typical width along a side is the rim's own. The board's own edge shows black
+    outside the outline as well, but for under a millimetre.
+    """
+    h, w = dark.shape
+    out = np.arange(0.0, HOLDER_MOST_MM + 0.01, 0.25)
+    widths = []
+    # Each side as (a corner, the way along it, the way out from it), in the Uno's own millimetres
+    sides = [((0, 0), (0, 1), (-1, 0), UNO_HEIGHT), ((UNO_WIDTH, 0), (0, 1), (1, 0), UNO_HEIGHT),
+             ((0, 0), (1, 0), (0, -1), UNO_WIDTH), ((0, UNO_HEIGHT), (1, 0), (0, 1), UNO_WIDTH)]
+    for corner, along, outward, length in sides:
+        runs = []
+        for s in np.arange(5.0, length - 4.99, 1.0):
+            spots = uno.place(np.asarray(corner) + s * np.asarray(along) + out[:, None] * np.asarray(outward))
+            xs, ys = np.round(spots[:, 0]).astype(int), np.round(spots[:, 1]).astype(int)
+            inside = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+            black = np.zeros(len(out), bool)
+            black[inside] = dark[ys[inside], xs[inside]] > 0
+            starts = np.flatnonzero(black[out <= HOLDER_STARTS_MM])
+            if not len(starts):
+                runs.append(0.0)
+                continue
+            stops = np.flatnonzero(~black[starts[0]:])
+            runs.append(float(out[starts[0] + stops[0]]) if len(stops) else HOLDER_MOST_MM)
+        widths.append(float(np.median(runs)))
+    if max(widths) < HOLDER_LEAST_MM:
+        return None
+    left, right, top, bottom = [width + 0.5 if width >= HOLDER_LEAST_MM else 0.0 for width in widths]
+    corners = np.array([[-left, -top], [UNO_WIDTH + right, -top], [UNO_WIDTH + right, UNO_HEIGHT + bottom], [-left, UNO_HEIGHT + bottom]])
+    mask = np.zeros((h, w), np.uint8)
+    cv2.fillConvexPoly(mask, np.round(uno.place(corners)).astype(np.int32), 255)
+    return mask
+
+
+def _housing_foot(uno, end, dark, reach_mm=9.0, around=None):
     """Where a housing that leans out past the Arduino's outline meets that outline.
 
     A housing is the only thing here taller than the headers, so the part of it beyond
     the outline is easy to isolate. The stretch right at the outline is its lowest visible
     part, just above the socket it is plugged into. Returns a scene point or None.
+
+    `around` is the mask of a black cradle the Arduino sits in (see holder). A housing is
+    as black as the cradle, so only what shows beyond the cradle's rim can be picked out.
     """
     h, w = dark.shape
     r = int(reach_mm * MM)
@@ -295,6 +343,8 @@ def _housing_foot(uno, end, dark, reach_mm=9.0):
     x0, y0, x1, y1 = max(0, cx - r), max(0, cy - r), min(w, cx + r), min(h, cy + r)
     # Shrunk to the outer face of the header strips, which sit 1.27 mm inside the board edge
     outline = uno.outline(dark.shape, margin_mm=-1.0)[y0:y1, x0:x1]
+    if around is not None:
+        outline = outline | around[y0:y1, x0:x1]
     beyond = dark[y0:y1, x0:x1] & ~outline
     # A disc wider than a wire drops the wire itself and keeps the housing
     k = int(round(2.0 * MM)) | 1
@@ -327,11 +377,12 @@ def reaches_socket(uno, end, heading):
     return float((np.linalg.norm(uno.sockets - _bare_tip(end, heading), axis=1) / P).min()) <= BARE_SOCKET_WITHIN
 
 
-def socket_for_wire(uno, end, dark, camera, taken=(), bare_heading=None):
+def socket_for_wire(uno, end, dark, camera, taken=(), bare_heading=None, around=None):
     """Which socket a wire is plugged into, given where its insulation stops (`end`).
 
     Returns (pin name, socket position, confidence 0..1, runner-up name or None).
     Sockets named in `taken` already hold another wire and are passed over.
+    `around` is the mask of a cradle the Arduino sits in, if it has one (see holder).
 
     A wire with no connector (`bare_heading` gives the way it was heading) stops right at
     its socket, with a little bare metal beyond the sheath.
@@ -346,7 +397,7 @@ def socket_for_wire(uno, end, dark, camera, taken=(), bare_heading=None):
     base = None
     if bare_heading is not None and reaches_socket(uno, end, bare_heading):
         base = _bare_tip(end, bare_heading)
-    seen = _housing_foot(uno, end, dark) if base is None else None
+    seen = _housing_foot(uno, end, dark, around=around) if base is None else None
     if seen is not None:
         # What shows past the outline is the housing's upper part, which the camera sees
         # pushed away from the point below it. Its socket is back along that line, where

@@ -7,12 +7,15 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
+from scipy.spatial import cKDTree
 
 PITCH_MM = 2.54
 RECT_SCALE = 12.0  # px per mm in the rectified image
 PITCH = PITCH_MM * RECT_SCALE
 
 COLS = "abcdefghij"
+BOARD_WIDTH_MM = 54.6     # across both rails, the same on every size of board
+HOLE_LATTICE_LEAST = 120  # holes with neighbours a pitch away on three sides that a board must show
 
 
 @dataclass(frozen=True)
@@ -148,7 +151,168 @@ def find_board_quad(bgr):
                 best, best_area = (quad, board), area
         if best is not None:
             return best
-    return plain
+    # No pale rectangle is covered in holes. On a white stand the board has no outline of
+    # its own, and the pale rectangle found is the stand: look for the holes themselves.
+    return _board_by_holes(full) or plain
+
+
+def _hole_dots(gray):
+    """Centres of small dark round dots, at whatever size holes have in this photo."""
+    k = int(round(max(gray.shape) / 180)) | 1
+    smooth = cv2.GaussianBlur(gray, (0, 0), 1.2)
+    resp = cv2.morphologyEx(smooth, cv2.MORPH_BLACKHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    _, _, stats, centroids = cv2.connectedComponentsWithStats((resp > 35).astype(np.uint8), connectivity=8)
+    area = stats[1:, cv2.CC_STAT_AREA].astype(float)
+    w = stats[1:, cv2.CC_STAT_WIDTH].astype(float)
+    h = stats[1:, cv2.CC_STAT_HEIGHT].astype(float)
+    keep = (area > 0.03 * k * k) & (area < 0.7 * k * k) & (np.maximum(w, h) <= 1.7 * np.minimum(w, h)) & (area > 0.45 * w * h)
+    return centroids[1:][keep].astype(np.float32)
+
+
+def _crowds(points, reach):
+    """Label points so that any two within `reach` of each other share a label."""
+    parent = np.arange(len(points))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b in cKDTree(points).query_pairs(reach):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+    return np.array([find(i) for i in range(len(points))])
+
+
+def _lines(values, pitch, least):
+    """Where dots line up: the places along one axis that hold at least `least` of them."""
+    if not len(values):
+        return np.array([])
+    bins = np.arange(values.min() - pitch, values.max() + pitch, pitch / 6)
+    counts = np.convolve(np.histogram(values, bins=bins)[0].astype(np.float32), np.ones(3), mode="same")
+    least = least(counts) if callable(least) else least
+    found = []
+    for i in range(1, len(counts) - 1):
+        if counts[i] >= counts[i - 1] and counts[i] > counts[i + 1] and counts[i] >= least:
+            at = float(bins[i] + pitch / 12)
+            if not found or at - found[-1] > 0.6 * pitch:
+                found.append(at)
+    return np.array(found)
+
+
+def _board_by_holes(bgr):
+    """Find the breadboard from its lattice of holes alone. Returns (quad, Board) or None.
+
+    For a board with no outline to see, such as a white board on a white stand. Holes are
+    dark dots one pitch apart, which also gives the photo's scale. The two terminal strips
+    are the two runs of five lines of dots with the centre gap between them, and the rails
+    sit in the middle of the board's length. The outline is then laid round the middle of
+    the holes at the board's known size.
+    """
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    dots = _hole_dots(gray)
+    if len(dots) < 150:
+        return None
+    tree = cKDTree(dots)
+    nearest = tree.query(dots, k=2)[0][:, 1]
+    # The pitch is the commonest distance from a dot to its nearest neighbour
+    lo, hi = max(gray.shape) / 400, max(gray.shape) / 80
+    hist, edges = np.histogram(nearest[(nearest > lo) & (nearest < hi)], bins=np.arange(lo, hi, 0.5))
+    pitch = float(edges[int(np.convolve(hist, np.ones(5), mode="same").argmax())] + 0.25)
+    alike = np.abs(nearest - pitch) < 0.12 * pitch
+    if alike.sum() < 100:
+        return None
+    pitch = float(np.median(nearest[alike]))
+
+    # Lattice dots have neighbours one pitch away on at least three sides. The board is the
+    # biggest crowd of them: its strips and rails are within a few pitches of each other.
+    pairs = tree.query_pairs(1.15 * pitch, output_type="ndarray")
+    step = dots[pairs[:, 1]] - dots[pairs[:, 0]]
+    apart = np.linalg.norm(step, axis=1) > 0.85 * pitch
+    pairs, step = pairs[apart], step[apart]
+    degree = np.bincount(pairs.ravel(), minlength=len(dots))
+    index = np.flatnonzero(degree >= 3)
+    if len(index) < HOLE_LATTICE_LEAST:
+        return None
+    crowd = _crowds(dots[index], 4.2 * pitch)
+    labels, sizes = np.unique(crowd, return_counts=True)
+    mine = index[crowd == labels[sizes.argmax()]]
+    if len(mine) < HOLE_LATTICE_LEAST:
+        return None
+
+    # Which way the lattice runs: the steps between neighbours, folded onto a quarter turn.
+    # Then every dot in the lattice's own frame, u along the board and v across it.
+    in_crowd = np.zeros(len(dots), bool)
+    in_crowd[mine] = True
+    own = in_crowd[pairs[:, 0]] & in_crowd[pairs[:, 1]]
+    alpha = float(np.angle(np.exp(4j * np.arctan2(step[own, 1], step[own, 0])).mean())) / 4
+    axes = np.array([[np.cos(alpha), np.sin(alpha)], [-np.sin(alpha), np.cos(alpha)]])
+    origin = dots[mine].mean(axis=0)
+    uv = (dots - origin) @ axes.T
+    if np.ptp(uv[mine, 1]) > np.ptp(uv[mine, 0]):
+        axes, uv = axes[::-1], uv[:, ::-1]
+    u, v = uv[:, 0], uv[:, 1]
+
+    # The lines of holes along the board. The two terminal strips are runs of lines a
+    # pitch apart with the centre gap, three pitches, between them. A board with a number
+    # printed beside every row shows a sixth line of dots outside each strip.
+    lines = _lines(v[mine], pitch, lambda counts: 0.4 * counts.max())
+    runs, run = [], [0]
+    for i in range(1, len(lines)):
+        if abs(lines[i] - lines[i - 1] - pitch) < 0.3 * pitch:
+            run.append(i)
+        else:
+            runs.append(run)
+            run = [i]
+    runs.append(run)
+    strips = None
+    for a, b in zip(runs, runs[1:]):
+        gap = (lines[b[0]] - lines[a[-1]]) / pitch
+        if len(a) >= 4 and len(b) >= 4 and 2.5 < gap < 3.6 and (strips is None or len(a) + len(b) > strips[0]):
+            strips = (len(a) + len(b), lines[a[-1]], lines[b[0]])
+    if strips is None:
+        return None
+    v_mid = (strips[1] + strips[2]) / 2
+
+    # The rows, as a chain of lines across the board a whole number of pitches apart. The
+    # column letters printed past each end are dots too, about a pitch out, so the chain
+    # can be a row longer at each end than the board is.
+    nearby = (u > u[mine].min() - 3 * pitch) & (u < u[mine].max() + 3 * pitch) & (degree >= 2)
+    rows_at = _lines(u[nearby & (np.abs(v - v_mid) < 5.9 * pitch)], pitch, 3)
+    if len(rows_at) < 2:
+        return None
+    chains, chain = [], [rows_at[0]]
+    for at in rows_at[1:]:
+        steps = (at - chain[-1]) / pitch
+        if round(steps) in (1, 2, 3) and abs(steps - round(steps)) < 0.25:
+            chain.append(at)
+        else:
+            chains.append(chain)
+            chain = [at]
+    chains.append(chain)
+    chain = max(chains, key=lambda c: c[-1] - c[0])
+    rows = (chain[-1] - chain[0]) / pitch + 1
+    board = FULL if rows > 45 else HALF
+    if not board.rows - 2.6 < rows < board.rows + 3.4:
+        return None
+    u_mid = (chain[0] + chain[-1]) / 2
+    # The rails have nothing printed past their ends and sit in the middle of the board's
+    # length. Where one shows whole, it says where that middle is.
+    rails = np.array([lines[i] for r in runs if len(r) <= 2 for i in r if abs(lines[i] - v_mid) > 6.4 * pitch])
+    if len(rails):
+        on_rail = nearby & (np.abs(v[:, None] - rails[None]) < 0.3 * pitch).any(axis=1)
+        if on_rail.sum() >= 10:
+            slots = np.ptp(u[on_rail]) / pitch + 1
+            if abs(slots - (6 * board.rail_groups - 1)) < 0.7:
+                u_mid = (u[on_rail].max() + u[on_rail].min()) / 2
+
+    half_long = board.length_mm * pitch / PITCH_MM / 2
+    half_short = BOARD_WIDTH_MM * pitch / PITCH_MM / 2
+    corners = np.array([[u_mid - half_long, v_mid - half_short], [u_mid + half_long, v_mid - half_short],
+                        [u_mid + half_long, v_mid + half_short], [u_mid - half_long, v_mid + half_short]])
+    return _order_quad((corners @ axes + origin).astype(np.float32)), board
 
 
 def _count_holes(bgr, quad, board):

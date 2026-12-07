@@ -148,6 +148,17 @@ BUTTON_CLEAR_MM = 3.0           # nothing this near the breadboard, the Arduino 
 BUTTON_OBJECT_MM2 = 45          # a wide object smaller than this may be the button's own plunger (33 measured; a loose LED is 55 or more)
 RESISTOR_LOOSE_MM = 12.0      # a resistor loose on the desk shows as its body alone (6 mm): its bare legs are not picked out
 POT_LYING_AREA_MM2 = (160, 330)  # a trimmer potentiometer on its side: 186 to 243. Connector housings: 112 at most
+# A white stand under the board and the Arduino, in place of the bare desk
+STAND_PALE_CHROMA = 14.0            # Lab chroma under which a spot is colourless: the stand measures 3 to 4, 11 in its shadows
+STAND_LIGHT = 0.8                   # and its lightness, as a share of the lightest twentieth of what is round the board, at least
+STAND_LEAST_BOARDS = 1.5            # white round the board, in board areas, from which it is a stand: 3.4. On a bare desk: 0.44 at most
+STAND_UNLIKE_DESK = 15.0            # and how unlike the desk beside it (Lab a and b) that white is, at least: 34. Wood taken for white: 3
+STAND_COLOURED = 16.0               # how unlike the stand's white (Lab a and b) a spot on it must be to count as coloured
+STAND_EDGE_MM = 3.0                 # width of the band either side of the stand's edge where the desk may show as well
+STAND_GAP_MM = 6.0                  # a gap in the stand's white up to this wide is something lying across it (a USB cable: 4)
+STAND_SPUR_MM = 12.0                # white narrower than this that sticks out from the stand is something else touching it
+STAND_FITTING_MM = 4.0              # black at least this broad that reaches onto the board from beside it is one of the stand's clamps (a connector: 2.5)
+STAND_FITTING_EDGE_MM = 0.7         # how far past its black a clamp's blurred edge and shadow are taken to reach
 POT_LYING_SIDES_MM = (34, 11.5)  # its longer side at most, its shorter at least: 21 to 25 by 13 to 15.5
 POT_LYING_DARK = 0.8            # share of it that is black
 
@@ -359,6 +370,56 @@ def _board_with_walls(grid, shape, camera):
     return rect, (fx0 - rect[0], fy0 - rect[1], rect[2] - fx1, rect[3] - fy1)
 
 
+def _stand(lab, chroma, desk, board_px):
+    """The white stand a board is mounted on: (mask of its top, its Lab colour), or None.
+
+    A breadboard on a bare desk has little white round it: its own side walls, the
+    Arduino's printing, at most a sheet of paper. A stand shows as one pale, colourless
+    area several times the board's size. Its top is that area with everything inside its
+    outline filled in, which takes in whatever lies or is mounted on it.
+    """
+    # Colourless and light: a black Arduino or a grey motor is colourless too
+    light = lab[..., 0]
+    pale = desk & (chroma < STAND_PALE_CHROMA)
+    if pale.sum() < STAND_LEAST_BOARDS * board_px:
+        return None
+    pale &= light > STAND_LIGHT * np.percentile(light[desk][::31], 95)
+    if pale.sum() < STAND_LEAST_BOARDS * board_px:
+        return None
+    shrink = 4
+    small = (cv2.resize(pale.astype(np.uint8) * 255, None, fx=1 / shrink, fy=1 / shrink, interpolation=cv2.INTER_AREA) > 127).astype(np.uint8)
+    # A wire or a cable lying right across the stand must not split it in two. (Closed with
+    # room to spare all round, or a stand near the picture's edge would grow out to it.)
+    k = int(round(STAND_GAP_MM * MM / shrink)) | 1
+    roomy = cv2.copyMakeBorder(small, k, k, k, k, cv2.BORDER_CONSTANT, value=0)
+    small = cv2.morphologyEx(roomy, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))[k:-k, k:-k].copy()
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(small, connectivity=8)
+    if count < 2:
+        return None
+    biggest = 1 + int(stats[1:, cv2.CC_STAT_AREA].argmax())
+    if stats[biggest, cv2.CC_STAT_AREA] * shrink ** 2 < STAND_LEAST_BOARDS * board_px:
+        return None
+    outline = cv2.findContours((labels == biggest).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+    filled = cv2.drawContours(np.zeros_like(small), outline, -1, 255, cv2.FILLED)
+    # Pale things beside the stand that touch its edge (a bare lead, a strip of paper tape)
+    # are not part of it: only what is as broad as a stand counts
+    k = int(round(STAND_SPUR_MM * MM / shrink)) | 1
+    filled = cv2.morphologyEx(filled, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
+    top = cv2.resize(filled, (desk.shape[1], desk.shape[0]), interpolation=cv2.INTER_NEAREST)
+    on_top = pale & (top > 0)
+    if not on_top.any():
+        return None
+    white = np.median(lab[on_top][::97], axis=0)
+    # In dull light the wood itself measures as colourless (layout 2: chroma 13). A stand is
+    # a second surface: its colour is clearly not that of the desk round it.
+    beside = lab[desk & (top == 0)][::97]
+    if len(beside):
+        wood = np.median(beside, axis=0)
+        if np.hypot(float(white[1]) - float(wood[1]), float(white[2]) - float(wood[2])) < STAND_UNLIKE_DESK:
+            return None
+    return top, white
+
+
 def segment(scene_img, valid, grid, camera):
     """Masks of everything that is neither bare board nor bare desk.
 
@@ -379,19 +440,31 @@ def segment(scene_img, valid, grid, camera):
 
     # --- Desk: anything that is not wood-coloured, or is black
     desk = usable & ~on_face
-    sample = lab[desk][::97]
+    chroma = cv2.magnitude(lab[..., 1].astype(np.float32) - 128, lab[..., 2].astype(np.float32) - 128)
+    stand = _stand(lab, chroma, desk, (fx1 - fx0) * (fy1 - fy0))
+    sample = lab[desk if stand is None else desk & (stand[0] == 0)][::97]
     wood = np.median(sample, axis=0) if len(sample) else np.array([170, 138, 160])
     d_ab = cv2.magnitude(lab[..., 1].astype(np.float32) - float(wood[1]),
                          lab[..., 2].astype(np.float32) - float(wood[2]))
     colored = (d_ab > 20) & desk
     dark = (light < 0.45 * wood[0]) & desk
+    if stand is not None:
+        # On the stand its own white is the background, not the wood. Along its edge either
+        # may show, so there a spot must be unlike both, and black to count as dark.
+        top, white = stand
+        k = int(2 * STAND_EDGE_MM * MM) | 1
+        well_on = cv2.erode(top, np.ones((k, k), np.uint8)) > 0
+        at_edge = (cv2.dilate(top, np.ones((k, k), np.uint8)) > 0) & ~well_on
+        unlike_stand = cv2.magnitude(lab[..., 1].astype(np.float32) - float(white[1]),
+                                     lab[..., 2].astype(np.float32) - float(white[2])) > STAND_COLOURED
+        colored = np.where(well_on, unlike_stand, colored & (unlike_stand | ~at_edge)) & desk
+        dark = np.where(well_on, light < 0.45 * white[0], dark & ((light < 60) | ~at_edge)) & desk
 
     # Right beside the board its white side walls and their shadow show up as "not wood".
     # Keep only clearly coloured or black pixels there, so the board gets no halo.
     near = np.zeros((h, w), bool)
     m = int(12 * MM)
     near[max(0, fy0 - m):fy1 + m, max(0, fx0 - m):fx1 + m] = True
-    chroma = cv2.magnitude(lab[..., 1].astype(np.float32) - 128, lab[..., 2].astype(np.float32) - 128)
     colored &= ~(near & (chroma < 16))
     dark &= ~(near & (light > 60))
 
@@ -448,6 +521,30 @@ def segment(scene_img, valid, grid, camera):
     along = cv2.morphologyEx(along, cv2.MORPH_OPEN, np.ones((1, int(WIRE_ALONG_HOLES * P)), np.uint8))
     thin_long |= along
 
+    # --- A stand's own fittings that reach onto the board: the clamps over its two ends.
+    # Black, broader than any connector, and mostly beside the board, where a part plugged
+    # into the board is mostly on it. What they cover of the board is no part.
+    fittings = np.zeros((h, w), np.uint8)
+    if stand is not None:
+        half = 0.5
+        black = cv2.resize(((light < 0.45 * white[0]) & usable).astype(np.uint8) * 255, None, fx=half, fy=half,
+                           interpolation=cv2.INTER_AREA)
+        k = int(round(STAND_FITTING_MM * MM * half)) | 1
+        broad_black = cv2.morphologyEx((black > 127).astype(np.uint8), cv2.MORPH_OPEN,
+                                       cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(broad_black, connectivity=8)
+        on_board = np.bincount(labels[int(fy0 * half):int(fy1 * half), int(fx0 * half):int(fx1 * half)].ravel(), minlength=count)
+        mine = [i for i in range(1, count) if 0 < on_board[i] < 0.5 * stats[i, cv2.CC_STAT_AREA]]
+        if mine:
+            grow = 2 * int(round(STAND_FITTING_EDGE_MM * MM * half)) + 1
+            shape = cv2.dilate(np.isin(labels, mine).astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (grow, grow)))
+            fittings = cv2.resize(shape, (w, h), interpolation=cv2.INTER_NEAREST)
+            covered = fittings[fy0:fy1, fx0:fx1] > 0
+            face_colored[covered] = False
+            dark_long[covered] = 0
+            thin_long[covered] = 0
+            along[covered] = 0
+
     colored[fy0:fy1, fx0:fx1] = face_colored
     dark[fy0:fy1, fx0:fx1] = dark_long > 0
     thin = np.zeros((h, w), np.uint8)
@@ -462,6 +559,9 @@ def segment(scene_img, valid, grid, camera):
         # Dark runs along a line of holes: a wire lying on it, too dull to count as coloured
         "on_holes": on_holes,
         "wood": wood,
+        "stand": None if stand is None else stand[0],
+        # What the stand's own fittings cover, on the board and beside it
+        "fittings": fittings,
         # Kept for tracing thin resistor leads, which are too faint for the masks above
         "face_light": face_lab[..., 0],
         "face_bg_light": bg[..., 0],
@@ -1906,14 +2006,14 @@ def _arduino_pins(parts, uno, scene_img, masks, camera):
                         end, heading = further
             else:
                 end, heading = np.asarray(pin.xy, dtype=np.float32), None
-            found = arduino.socket_for_wire(uno, end, masks["dark"], camera, bare_heading=heading)
+            found = arduino.socket_for_wire(uno, end, masks["dark"], camera, bare_heading=heading, around=masks.get("uno_holder"))
             if found is not None:
                 ends.append((found[2], part, pin, end, heading))
 
     # Surest first, because a socket holds only one wire
     taken = set()
     for _, part, pin, end, heading in sorted(ends, key=lambda item: -item[0]):
-        found = arduino.socket_for_wire(uno, end, masks["dark"], camera, taken, bare_heading=heading)
+        found = arduino.socket_for_wire(uno, end, masks["dark"], camera, taken, bare_heading=heading, around=masks.get("uno_holder"))
         if found is None:
             continue
         name, socket_xy, certainty, runner_up = found
@@ -2223,6 +2323,8 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
     desk_fg[fy0:fy1, fx0:fx1] = 0
     objects = wide_objects(desk_fg)
     objects[fy0:fy1, fx0:fx1] = 0
+    # A stand's clamps are wide objects where they lie over the board as well
+    objects |= masks["fittings"]
 
     uno_zone = np.zeros((h, w), np.uint8)
     if uno is not None:
@@ -2239,6 +2341,13 @@ def find_parts(scene_img, valid, grid, holes, camera, uno=None, led_leg_mm=None)
         sockets_side = uno.usb_side(scene_img.shape, UNO_SOCKETS_OVERHANG_MM)
         on_uno |= sockets_side > 0
         uno_zone |= sockets_side
+        # An Arduino mounted in a black cradle shows the cradle's rim all round it. The rim
+        # is the Arduino's too: no wire, and no connector's housing to follow to a socket.
+        masks["uno_holder"] = arduino.holder(uno, masks["dark"])
+        if masks["uno_holder"] is not None:
+            on_uno |= masks["uno_holder"] > 0
+            k = int(2 * MM) | 1
+            uno_zone |= cv2.dilate(masks["uno_holder"], np.ones((k, k), np.uint8))
         uno_zone[fy0:fy1, fx0:fx1] = 0
         # The breadboard keeps its own rules, but only as far as its real edge. The area
         # treated as "board" reaches a millimetre past that, and an Arduino lying against

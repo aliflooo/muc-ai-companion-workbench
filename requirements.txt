@@ -11,3 +11,4 @@ pillow>=11,<13
 numpy>=1.26
 opencv-python==5.0.0.93
 scikit-image>=0.22
+scipy>=1.11
