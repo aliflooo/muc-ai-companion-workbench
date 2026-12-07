@@ -113,7 +113,7 @@ question goes with an empty `vision`, as before. Mock mode sends no reading.
 `sensing/` holds the sensing breadboard's own program: the sketch for its Arduino Mega
 (`sensing_breadboard_mux/`), the Python client that talks to it (`host/sbb.py`) and scripts
 to upload and test it. `sensing/README.md` describes them and the serial commands. The board
-is wired under rows 1 to 8 and one pair of rails, and has two modes:
+is wired under rows 1 to 8 and the power rails (the stand's own wires join the two pairs), and has two modes:
 
 - **Power off** (the firmware's edit mode): the rails are cut, and a scan measures between
   every pair of its 18 test points. It finds each resistor with its value, each LED or diode

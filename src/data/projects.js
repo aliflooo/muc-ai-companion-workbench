@@ -8,7 +8,7 @@
 //
 // Holes are named as printed on the board: a letter for the column and a number for the
 // row. Every hole is in rows 1 to 8: on the bench only those rows are in use, the ones the
-// sensing breadboard measures. Power comes from the + and − rails beside column j, which the
+// sensing breadboard measures. Power comes from the + and − rails on either side, which the
 // stand feeds from the Arduino's 5V and GND and the sensing breadboard switches: the 5V socket
 // itself holds the stand's wire. The Arduino stays plugged in: the stand's green LED means edit
 // mode (rails off, parts may be changed) and its red LED live mode (rails on, hands off), and
@@ -47,7 +47,7 @@ export const PRESETS = [
     goal: 'Turn a knob to set the speed of a small DC motor and fan: the Arduino reads the potentiometer and drives the motor through a transistor.',
     steps: [
       EDIT_MODE,
-      { title: 'Find the powered rails', detail: 'No jumpers for power: the stand already feeds the + and − rails beside column j from the Arduino’s 5V and GND, through the sensing breadboard. They are off while the green LED is lit. Use those two rails for the whole build.' },
+      { title: 'Find the powered rails', detail: 'No jumpers for power: the stand already feeds the + and − rails on both sides of the board from the Arduino’s 5V and GND, through the sensing breadboard. They are off while the green LED is lit. Use whichever + and − rail is nearer.' },
       { title: 'Wire the potentiometer', detail: 'Push its three legs into three different rows on the f to j side of the board, anywhere in rows 1 to 8. Jumper one outer leg’s row to the + rail, the other outer leg’s row to the − rail, and the middle leg’s row to Arduino pin A0.' },
       { title: 'Place the transistor', detail: 'Push the NPN transistor’s three legs into e1, e2 and e3. On a PN2222A with its flat face toward you they are emitter, base, collector from left to right. Other types differ, so look up the part number.' },
       { title: 'Wire the transistor', detail: 'Jumper the emitter’s row to the − rail. Put the 220Ω resistor from the base’s row to c6, and a jumper from a6 to Arduino pin 9.' },
@@ -74,8 +74,8 @@ export const PRESETS = [
     goal: 'Learn how a breadboard and an Arduino work by lighting an LED, then seeing what series and parallel do to a circuit.',
     steps: [
       { title: 'Look at the breadboard', detail: 'No wiring yet. Each numbered row has two groups of five holes, a to e and f to j. The five holes of a group are joined inside the board, and the gap down the middle keeps the two groups apart. The long + and − rails along the edges are each joined along their length.' },
-      { title: 'Find the powered rails', detail: 'No jumpers for power: the stand already feeds the + and − rails beside column j from the Arduino’s 5V and GND, through the sensing breadboard. Check that the green LED on the stand is lit (edit mode) before you wire: the rails are off then. Never change a part or a wire while the red LED is lit.' },
-      { title: 'Build one LED circuit', detail: 'Put a 220Ω resistor from the + rail to j3. Push an LED’s long leg into h3 and its short leg into h4. Run a jumper from j4 to the − rail.' },
+      { title: 'Find the powered rails', detail: 'No jumpers for power: the stand already feeds the + and − rails on both sides of the board from the Arduino’s 5V and GND, through the sensing breadboard. Check that the green LED on the stand is lit (edit mode) before you wire: the rails are off then. Never change a part or a wire while the red LED is lit.' },
+      { title: 'Build one LED circuit', detail: 'Put a 220Ω resistor from the + rail beside column j to j3. Push an LED’s long leg into h3 and its short leg into h4. Run a jumper from j4 to the − rail.' },
       { title: 'Go live', detail: 'Press the orange button on the stand, or Power on on the Board readings card, so the red LED is lit (live mode). Your LED lights: current runs from 5V through the resistor and the LED to GND. The resistor holds it to around 10 mA. Without it the LED would burn out.' },
       { title: 'Series: add a resistor', detail: 'Press the orange button and wait for the green LED (edit mode). Move the resistor’s end from j3 to j7, and put the second 220Ω from i7 to i3, so the two are in one line. Go live again: the LED is dimmer, because resistances in series add up (440Ω) and the current halves.' },
       { title: 'Parallel: add an LED', detail: 'Press the orange button and wait for the green LED (edit mode). Take the second resistor out and move the first one’s end back to j3. Now build a second branch: that resistor from the + rail to j6, the second LED’s long leg in h6 and short leg in h7, a jumper from j7 to the − rail. Go live again: both light fully, because each branch gets the whole 5 V. Pull one LED out and the other stays lit.' },

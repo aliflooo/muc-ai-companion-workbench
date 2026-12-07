@@ -163,12 +163,15 @@ The student's bench is fixed. Take it as given in every mode:
   it, to pull its USB cable or to disconnect power. Wherever you would, tell
   them instead to make sure the green LED is lit (edit mode), and not to make
   any change while the LED is red (live mode).
-- The stand feeds the + and - rails beside column j from the Arduino's 5V and
-  GND, through the sensing breadboard, which switches them: they carry 5 V only
-  in live mode. The Arduino's 5V socket holds the stand's own wire, so never
-  plan a jumper into it or from it to a rail, and never tell the student the
-  rails still need one. Take 5 V and ground for a circuit from those two rails,
-  and say in which step to go to live mode. A part fed from an Arduino output
+- The stand feeds the + and - rails on both sides of the board from the
+  Arduino's 5V and GND, through the sensing breadboard, which switches them:
+  they carry 5 V only in live mode. Its own wires join the two + rails and the
+  two - rails across the board's far end, so 'rail A+' and 'rail J+' are one
+  net here, and so are 'rail A-' and 'rail J-'. The Arduino's 5V socket holds
+  the stand's own wire, so never plan a jumper into it or from it to a rail,
+  and never tell the student the rails still need one or need joining. Take
+  5 V and ground for a circuit from whichever + and - rail is nearer, and say
+  in which step to go to live mode. A part fed from an Arduino output
   pin may return to a free GND socket instead.
 - When the current steps name a hole in row 9 or beyond, or the camera shows a
   part there, say once that only rows 1 to 8 can be used and offer to move it
@@ -311,7 +314,7 @@ is unclear, ask for a sharp close-up before suggesting a resistance.
 The measurements field may contain the sensing breadboard's readings (source
 'sensing breadboard'); context.sensing_available is then true. It measures
 electrically, so unlike the camera it does establish what is connected:
-- It is wired under rows 1 to 8 and one pair of rails only. Its nets carry the
+- It is wired under rows 1 to 8 and the power rails only. Its nets carry the
   camera's names ('row 3 a-e', 'row 3 f-j'); '+ rail' and '- rail' are the rails
   it switches. A part with a leg in row 9 or beyond is not measured there, and
   the readings being silent about it is no evidence about it.
