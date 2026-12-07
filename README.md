@@ -164,7 +164,16 @@ card and makes it the session's project.
 A project is a draft until the build is started, by pressing **Start building** or by saying so
 in the chat: the assistant asks whether the student is ready at the points where that makes
 sense, and `project_action: "start_build"` in its reply starts the build. Once started, the Lab
-steps are fixed and ticked off by hand.
+steps are fixed.
+
+The assistant ticks the steps. Every question during the build goes out with what the camera and
+the sensing breadboard read, and the reply carries `step_checks` (each ticked step and the open
+one held against those readings) and `step_updates` (the ticks to set or take away). A step the
+readings show done is ticked; one they show wrong is left open, or unticked, and the student is
+told what differs; one nothing can see (an upload) is ticked on the student's word. The app asks
+for such a check by itself when the build starts (`context.auto_check`), so a first step like
+"Check the green LED" is ticked from the board's power state without the student doing anything.
+A step can still be ticked by hand in the list.
 
 A project changes only on the student's say-so. When they wonder about a change ("can we use two
 LEDs?"), the assistant says what it would be and asks whether to make it. When they tell it to,
@@ -177,8 +186,8 @@ whether to switch to it. **New session** starts again with no project.
 The suggestions above the text box (`src/components/chat/Suggestions.jsx`, worked out by
 `suggestions` in `src/state/live.js`) follow the session, one click each. With no project they
 are the ready-made circuits. With a draft: **Start building**, and two questions about the plan.
-During the build they act on the first unticked step: **Done** ticks it and shows the next step
-without asking the assistant (typing just "done" does the same), **Explain more** asks the
+During the build they act on the first unticked step: **Done** has the assistant check it
+against the bench and tick it (typing just "done" does the same), **Explain more** asks the
 assistant about that step, and **Debug** asks it in debug mode what could be wrong. An option
 that asks the assistant sends the same message typing it would.
 
