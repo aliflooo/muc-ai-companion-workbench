@@ -35,17 +35,17 @@ export function BoardReadings({ sensing }) {
         </div>
       )}
       {sensing?.error && <p className="readings-error" role="alert">{sensing.error}</p>}
-      <div className="readings-summary">
+      {(!sensing || [board?.rail_v, board?.current_ma, board?.power_mw].some(value => value != null)) && <div className="readings-summary">
         <span><strong>{shown(board?.rail_v, 2)}</strong> V</span><span><strong>{shown(board?.current_ma, 1)}</strong> mA</span><span><strong>{shown(board?.power_mw, 1)}</strong> mW</span>
-      </div>
-      <table className="readings-table" aria-label={board?.rows ? 'Voltage of each breadboard row' : 'Voltage of each breadboard row: none yet'}>
+      </div>}
+      {(!sensing || board?.rows) && <table className="readings-table" aria-label={board?.rows ? 'Voltage of each breadboard row' : 'Voltage of each breadboard row: none yet'}>
         <thead><tr><th scope="col">Row</th><th scope="col">a–e (V)</th><th scope="col">f–j (V)</th></tr></thead>
         <tbody>{Array.from({ length: ROWS }, (_, index) => {
           const row = index + 1;
           const [left, right] = board?.rows?.[row] ?? [null, null];
           return <tr key={row}><th scope="row">{row}</th><td>{shown(left, 2)}</td><td>{shown(right, 2)}</td></tr>;
         })}</tbody>
-      </table>
+      </table>}
       {parts && (
         <div className="readings-parts">
           <small>Measured with the power off · {ago(parts.age_seconds)}</small>

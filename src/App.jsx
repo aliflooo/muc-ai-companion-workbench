@@ -79,7 +79,11 @@ function chatReducer(state, action) {
 
 export default function App() {
   const [state, rawDispatch] = useReducer(chatReducer, null, () => MOCK_MODE ? initFromPreset(initialScene(), clock()) : restoreLive(clock(), Date.now()));
-  const dispatch = useCallback(action => rawDispatch({ ...action, time: clock(), now: Date.now() }), []);
+  const [view, setView] = useState('Chat');
+  const dispatch = useCallback(action => {
+    if (action.type === 'reset' || action.type === 'open-chat') setView('Chat');
+    rawDispatch({ ...action, time: clock(), now: Date.now() });
+  }, []);
   const [awaitingCamera, setAwaitingCamera] = useState(false);
 
   // Outside the mock demo every session is kept in this browser, for the chat history
@@ -168,9 +172,14 @@ export default function App() {
   return (
     <div className={`app${MOCK_MODE ? ' mock-mode' : ''}`}>
       <AppBar state={state} dispatch={dispatch} />
-      <div className="cols">
+      {!MOCK_MODE && <nav className="mobile-views" aria-label="Workbench views">
+        {['Chat', 'Steps', 'Bench'].map(name => (
+          <button type="button" key={name} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>
+        ))}
+      </nav>}
+      <div className="cols" data-view={MOCK_MODE ? undefined : view}>
         <Sidebar state={state} dispatch={dispatch} />
-        <Chat state={state} dispatch={dispatch} awaitingCamera={awaitingCamera} />
+        <Chat state={state} dispatch={dispatch} view={view} awaitingCamera={awaitingCamera} />
         <ContextPanel state={state} dispatch={dispatch} />
       </div>
     </div>

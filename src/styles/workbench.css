@@ -207,3 +207,29 @@ code { color: var(--accent-text); }
 .history-ask { flex: none; display: flex; align-items: center; gap: 4px; margin-right: 6px; font-size: 12px; color: var(--text-2); }
 .history-ask button { height: 22px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); font-size: 12px; }
 .history-ask button:first-of-type { color: var(--err); }
+
+.mobile-views, .bench-step { display: none; }
+.equipment-status h2 { font-size: 15px; }
+.equipment-status p { margin-top: 4px; color: var(--text-2); }
+.equipment-status details { margin-top: 10px; font-size: 13px; }
+.equipment-status summary { color: var(--accent-text); cursor: pointer; }
+.equipment-status details p { margin-top: 10px; overflow-wrap: anywhere; }
+.equipment-status details strong { display: block; color: var(--text); }
+
+@media (max-width: 1000px) {
+  .app:not(.mock-mode) { height: 100dvh; min-height: 0; }
+  .mobile-views { display: flex; flex: none; padding: 0 12px; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .mobile-views button { flex: 1; min-height: 44px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--text-2); }
+  .mobile-views button[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  .mobile-views button:focus-visible { outline-offset: -4px; }
+  .cols[data-view]:not([data-view="Chat"]) > .chat,
+  .cols[data-view]:not([data-view="Steps"]) > .side-col,
+  .cols[data-view]:not([data-view="Bench"]) > .camera-panel { display: none; }
+  .cols[data-view] > .chat, .cols[data-view] > .side-col, .cols[data-view] > .camera-panel { flex: 1; min-height: 0; height: auto; }
+  .cols[data-view] > .side-col { overflow-y: auto; }
+  .cols[data-view] .side-col > .sidebar { flex: none; }
+  .cols[data-view] .panel-body { min-height: 0; overflow-y: auto; }
+  .bench-step { display: grid; gap: 4px; flex: none; max-height: 35%; overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; }
+  .bench-step span { color: var(--accent-text); font-size: 12px; }
+  .bench-step p { color: var(--text-2); }
+}

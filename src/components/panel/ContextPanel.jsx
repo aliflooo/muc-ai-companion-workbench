@@ -1,3 +1,4 @@
+import { Rich } from '../../lib/text.jsx';
 import { MOCK_MODE } from '../../state/mode.js';
 import { useEffect, useRef } from 'react';
 import { BOXES, IMAGES } from '../../data/lab.js';
@@ -22,17 +23,47 @@ export function ContextPanel({ state }) {
   const status = useLiveStatus(!MOCK_MODE);
   const vision = useLiveReading(!MOCK_MODE && status.reading);
   const sensing = useSensing(!MOCK_MODE);
+  const board = sensing.board;
+  const stepIndex = state.scene === 'build' && state.project
+    ? state.project.steps.findIndex((_, i) => !state.completed.includes(i + 1))
+    : -1;
+  const step = state.project?.steps[stepIndex];
   return (
     <aside className="panel camera-panel" aria-label="Camera, board readings and parts" ref={ref}>
+      {step && <div className="bench-step">
+        <span>Step {stepIndex + 1} of {state.project.steps.length}</span>
+        <strong>{step.title}</strong>
+        {step.detail && <p><Rich text={step.detail} /></p>}
+      </div>}
       <div className="panel-body scroll">
-        <section className="section">
+        {!MOCK_MODE && (!status.video || !board?.connected) && (
+          <EquipmentStatus camera={status} board={board} planning={state.scene !== 'build'} />
+        )}
+        {(MOCK_MODE || status.video) && <section className="section">
           <div className="section-head"><h2>Overhead camera</h2></div>
           {MOCK_MODE ? <><CameraView {...frame} live={false} flash={state.highlight} /><p className="camera-preview-note">Simulated preview. Live camera integration in progress.</p></> : <LiveCamera status={status} />}
-        </section>
-        <BoardReadings sensing={MOCK_MODE ? undefined : sensing} />
-        <Parts {...(MOCK_MODE ? mockParts(state) : liveParts(vision, state.project))} />
+        </section>}
+        {(MOCK_MODE || board?.connected) && <BoardReadings sensing={MOCK_MODE ? undefined : sensing} />}
+        {(MOCK_MODE || state.project || vision) && <Parts {...(MOCK_MODE ? mockParts(state) : liveParts(vision, state.project))} />}
       </div>
     </aside>
+  );
+}
+
+function EquipmentStatus({ camera, board, planning }) {
+  const missing = [!camera.video && 'Camera', !board?.connected && 'Board'].filter(Boolean);
+  const checking = (!camera.video && camera.tone === 'busy') || (!board?.connected && (!board || board.tone === 'busy'));
+  const devices = missing.length === 2 ? 'Camera and board' : missing[0];
+  return (
+    <section className="section equipment-status">
+      <h2>{checking ? 'Checking equipment…' : `${devices} offline`}</h2>
+      <p>{planning ? 'You can still plan a circuit.' : 'You can follow the plan and mark steps complete.'}</p>
+      <details>
+        <summary>Set up equipment</summary>
+        {!camera.video && <p><strong>Overhead camera</strong> {camera.message}</p>}
+        {!board?.connected && <p><strong>Sensing board</strong> {board?.message || 'Checking the board connection…'}</p>}
+      </details>
+    </section>
   );
 }
 

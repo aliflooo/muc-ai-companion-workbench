@@ -11,7 +11,7 @@ export function PlanCard({ block, state, dispatch, busy }) {
   const current = state.project?.id === plan.id;
   const open = state.scene === 'build' && block.proposal && block.answer == null && state.proposal === block.key;
   return (
-    <div className="plan-card">
+    <div className="plan-card" data-current-draft={current && state.scene === 'plan' ? true : undefined}>
       <div className="plan-head"><strong>{plan.title}</strong><span>{plan.steps.length} steps</span></div>
       {plan.goal && <p className="plan-goal">{plan.goal}</p>}
       <ol className="plan-steps">
